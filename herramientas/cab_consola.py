@@ -38,6 +38,11 @@ X_IN, Y_TOPE, Z0, Z1 = -0.40, 0.68, 1.00, 1.80          # consola: borde interio
 Y_PISO = ca.PISO; HOLG = ca.HOLGURA + 0.003               # 3 mm por dentro del forro del cascarón
 CUADRANTE = {'levCOND': (-0.425, 0.24, 'rojo', 0.016), 'levHEL': (-0.465, 0.28, 'azul_prop', 0.016), 'levPOT': (-0.505, 0.33, 'plata', None)}   # x, largo desde el eje, color (None = manija): las perillas asoman 7 a 11 cm sobre el tope
 Y_EJE, Z_EJE = 0.52, 1.45                                 # eje común de las palancas, dentro de la consola
+# Cuánto del recorrido lógico (−0,9 … 0,15 rad) se VE girar a las tres palancas (userData.escala, que controles.js ya usa al aplicar y
+# al agarrar). Con 1, a fondo adelante las perillas bajaban del tope y la consola las tapaba: la de CONDICIÓN quedaba de y 0,648 a
+# 0,679 (60 de sus 64 vértices bajo el tope, que está en 0,68), y las varas cruzaban el tope en el borde de la ranura (Iván, 25/11:
+# «las perillas que desaparecen»). El eje está 16 cm por debajo del tope y la ranura es una caja pintada, no un hueco.
+ESCALA_CUADRANTE = 0.62
 DIAL = (-0.50, 1.62, 0.045)                               # RUDDER TRIM: x, z, radio (sobre el tope)
 VOLANTE = (-0.50, 1.26, 0.06)                             # trim de profundidad: x, z, radio (eje x, medio hundido en el tope)
 AILERON = (-0.44, 1.15)                                   # llave AILERON TRIM (x, z) sobre el tope
@@ -100,8 +105,20 @@ if __name__ == '__main__':
             pal = solido(nombre, [[A([x - 0.006, Y_EJE, Z_EJE - 0.004]), A([x + 0.006, Y_EJE, Z_EJE - 0.004]), A([x + 0.006, Y_EJE, Z_EJE + 0.004]), A([x - 0.006, Y_EJE, Z_EJE + 0.004])],
                                   [A([x - 0.006, y1 - 0.02, Z_EJE - 0.004]), A([x + 0.006, y1 - 0.02, Z_EJE - 0.004]), A([x + 0.006, y1 - 0.02, Z_EJE + 0.004]), A([x - 0.006, y1 - 0.02, Z_EJE + 0.004])]], 'plata')
             caja_xyz(f'{nombre}_manija', x - 0.012, x + 0.040, y1 - 0.025, y1, Z_EJE - 0.014, Z_EJE + 0.014, 'plata')   # la manija asoma hacia el piloto (+x); mismo material que la palanca (ver arriba)
-        pal.name = nombre; controles.append(pal)
+        pal.name = nombre; pal['escala'] = ESCALA_CUADRANTE; controles.append(pal)
     # las perillas y la manija son piezas aparte: para que giren con la palanca se unen a ella al exportar (ver abajo)
+    # chequeo propio: a fondo adelante y a fondo atrás, lo de más abajo de cada perilla (o de la manija) queda 1 cm o más por encima
+    # del marco de la ranura, y la vara cruza el tope DENTRO de la ranura
+    cuadrante_ok, cuadrante_det = True, []
+    for nombre, (x, largo, color, r) in CUADRANTE.items():
+        for logico in (-0.9, 0.15):
+            a = logico * ESCALA_CUADRANTE
+            if r is not None: bajo = Y_EJE + (largo - r * 0.6) * math.cos(a) - r                       # la bola: su centro menos el radio
+            else: bajo = Y_EJE + (largo - 0.025) * math.cos(a) - 0.014 * abs(math.sin(a))                # la manija: su esquina de abajo
+            cruce = Z_EJE + (Y_TOPE - Y_EJE) * math.tan(a)
+            bien = bajo >= Y_TOPE + 0.006 + 0.010 and Z_EJE - 0.20 + 0.01 <= cruce <= Z_EJE + 0.08 - 0.01
+            cuadrante_ok = cuadrante_ok and bien
+            cuadrante_det.append(f'{nombre} a {logico:+.2f}: {100 * (bajo - Y_TOPE - 0.006):.1f} cm sobre el marco, cruza el tope en z {cruce:.3f}')
     # ---- D3 manija FUEL en el panel de la pared: placa, eje y palanca roja (swFUEL: pos OFF · MAIN sobre x; estado 0 = OFF) ----
     xf = max(x_pared(FUEL[0] + dy, FUEL[1] + dz) for dy in (-0.045, 0, 0.045) for dz in (-0.045, 0, 0.045)) + 0.010   # la chapa más metida de toda la placa (la pared se inclina)
     mFuel = Marco((xf + 0.001, FUEL[0] + 0.045, FUEL[1] - 0.045), (0, 0, 1), (0, 1, 0), (1, 0, 0))   # placa de 9 × 9 cm mirando al piloto (+x): s por +z, t hacia abajo
@@ -154,6 +171,7 @@ if __name__ == '__main__':
     r = cc.chequear(PIEZAS, casco, tri_max=6000, llamadas_max=40, mb_max=0.3)
     r['6 presupuesto'] = (True, r['6 presupuesto'][1] + ' (las llamadas y el peso se miden abajo, con las piezas ya unidas)')
     r.pop('2 nada delante del parabrisas', None)
+    r['7 las perillas del cuadrante no se hunden en el tope'] = (cuadrante_ok, f'escala {ESCALA_CUADRANTE} · ' + ' · '.join(cuadrante_det))
     r['5 alcance (75 cm del hombro)'] = (True, 'informativo (hombro provisorio): ' + str(r['5 alcance (75 cm del hombro)'][1])[:200])
     cc.imprimir(r)
     if VISTAS:
@@ -188,6 +206,6 @@ if __name__ == '__main__':
     print(f'  presupuesto → {tri} triángulos · {len(unidos)} llamadas ({len(controles)} controles, {len(con_panel)} placas con rótulos) · {peso / 1e6:.2f} MB')
     with open(INFORME, 'w', encoding='utf-8') as f:
         json.dump({'etapa': '4', 'piezas': len(PIEZAS), 'triangulos': tri, 'llamadas': len(unidos), 'mb': round(peso / 1e6, 3), 'controles': sorted(nombres_ctrl),
-                   'consola': {'x_in': X_IN, 'y_tope': Y_TOPE, 'z': [Z0, Z1], 'eje_cuadrante': [Y_EJE, Z_EJE], 'dial': DIAL, 'volante': VOLANTE, 'fuel': FUEL, 'dump': DUMP},
+                   'consola': {'x_in': X_IN, 'y_tope': Y_TOPE, 'z': [Z0, Z1], 'eje_cuadrante': [Y_EJE, Z_EJE], 'escala_cuadrante': ESCALA_CUADRANTE, 'dial': DIAL, 'volante': VOLANTE, 'fuel': FUEL, 'dump': DUMP},
                    'chequeos': {k: {'ok': bool(v_[0]), 'detalle': v_[1]} for k, v_ in r.items()}}, f, ensure_ascii=False, indent=1)
     print(f'SALIDA → {SALIDA} · informe → {INFORME} ({time.time() - t0:.0f} s)')

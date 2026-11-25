@@ -25,6 +25,7 @@
    0.52,
    1.45
   ],
+  "escala_cuadrante": 0.62,
   "dial": [
    -0.5,
    1.62,
@@ -66,6 +67,10 @@
   "6 presupuesto": {
    "ok": true,
    "detalle": "936 triángulos (máx. 6000) · 28 llamadas (máx. 40) · 0.00 MB (máx. 0.3) (las llamadas y el peso se miden abajo, con las piezas ya unidas)"
+  },
+  "7 las perillas del cuadrante no se hunden en el tope": {
+   "ok": true,
+   "detalle": "escala 0.62 · levCOND a -0.90: 1.3 cm sobre el marco, cruza el tope en z 1.350 · levCOND a +0.15: 4.7 cm sobre el marco, cruza el tope en z 1.465 · levHEL a -0.90: 4.7 cm sobre el marco, cruza el tope en z 1.350 · levHEL a +0.15: 8.7 cm sobre el marco, cruza el tope en z 1.465 · levPOT a -0.90: 8.5 cm sobre el marco, cruza el tope en z 1.350 · levPOT a +0.15: 13.6 cm sobre el marco, cruza el tope en z 1.465"
   }
  }
 }
