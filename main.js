@@ -12,7 +12,7 @@ import { Mision } from './mision.js?v=20261122e';
 import { Audio } from './audio.js?v=20261112d';
 import { crearAPie } from './apie.js?v=20261024a';
 import { crearPanelVR } from './panelvr.js?v=20261112d';
-import { cargarCabinaNueva } from './cabina_nueva.js?v=20261112d';
+import { cargarCabinaNueva } from './cabina_nueva.js?v=20261125a';
 import { generar, semillaNueva, describir } from './escenario_azar.js?v=20261112d';
 import { Registro } from './registro.js?v=20261112d';
 import { crearIncendio } from './incendio.js?v=20261112d';
@@ -93,7 +93,7 @@ function actualizarPedales(dt) {
   if (!pedales.accion) return; pedales.vis += (pedal - pedales.vis) * Math.min(1, dt * 10);   /* con teclado el pedal salta: suavizar */
   pedales.accion.time = (THREE.MathUtils.clamp(pedales.vis, -1, 1) + 1) / 2 * pedales.dur; pedales.mixer.update(0);
 }
-Promise.resolve().then(() => cargarCabinaNueva({ cabina, controles, V: '20261112d', V_EXT, OJO, Instrumentos }).then(r => {   /* en una microtarea: controles y mision se declaran más abajo */
+Promise.resolve().then(() => cargarCabinaNueva({ cabina, controles, V: '20261125a', V_EXT, OJO, Instrumentos }).then(r => {   /* en una microtarea: controles y mision se declaran más abajo */
   exterior = r.exterior; cabinaNueva = r; instrumentos = r.instrumentos; mision.frds = r.frds; document.getElementById('cargando').remove(); if (NIVEL) pantallaInicio(); else mision.menu();   /* instrumentos: anemómetro y altímetro del tablero nuevo (etapa 2) */
   for (const n of SW3) controles.hacerTresPosiciones(n, 0);   /* la FUEL BOOST PUMP del tablero nuevo (swFPUMP) es de 3 posiciones, como en la vieja */
   if (r.tablero) {   /* J4 (12/11): la tablilla (tutor y checklist) recostada sobre el ala derecha del tablero y vuelta hacia el ojo, 7 cm por delante de la chapa; la placa MENÚ cuelga de su borde de abajo. (Del 8/11 al 12/11 iba prendida al parante derecho del parabrisas, que le tapaba un tercio del texto.) */
@@ -477,7 +477,7 @@ function reiniciarAvion({ enPista = false, enVuelo = false, agua = 2400, apagado
   const v = vuelo; v.vel.set(0, 0, 0); v.w.set(0, 0, 0); v.agua = agua; v.largando = null; v.estrellado = false; v.perdida = false; v.avisoVne = false; v.tiempoFuego = 0; v.eventos = [];
   Object.assign(v.motor, { falla: false, fuego: false, sinRearranque: false, cortado: false, extintor: false });
   mando.x = mando.z = 0; flaps = 0;
-  const pon = (n, ang) => { const p = controles.palancas.find(x => x.nombre === n); if (p) { p.ang = ang; p._aplicar?.(); p.grupo.rotation.x = ang; }
+  const pon = (n, ang) => { const p = controles.palancas.find(x => x.nombre === n); if (p) { p.ang = ang; p._aplicar?.(); controles._aplicarPalanca(p); }   /* con la escala de la palanca (25/11: las del cuadrante se ven girar el 62 %; con el giro entero las perillas se hundían en la consola) */
     else { const k = { levPOT: 'potencia', levHEL: 'helice', levCOND: 'condicion' }[n]; if (k) v.mando[k] = THREE.MathUtils.clamp(-ang / 0.9, 0, 1); } };   /* sin la palanca (cabina nueva hasta la etapa 4): el mando directo */
   const sw = (n, est) => { const s = controles.switches.find(x => x.nombre === SW[n]); if (!s) return;
     if (s.pos) est = n === 'FIRE' ? (est ? 0 : 1) : (est ? 1 : 0);   /* llaves de posiciones (la manija FUEL: 0 = OFF, 1 = MAIN): índice, no booleano */
@@ -598,7 +598,7 @@ renderer.setAnimationLoop(() => {
   if (modoCamara) cuidarSeguimiento();
   const cielo = escena.getObjectByName('cielo'); if (cielo) cielo.position.set(vuelo.pos.x, 0, vuelo.pos.z);
   if (instrumentos) { instrumentos.fijar(vuelo.lecturas()); instrumentos.actualizar(dt); }
-  if (cabinaNueva) cabinaNueva.actualizar(vuelo, dt, { controles, SW });   /* la mirilla de la tolva (etapa 1), las pantallas y los anunciadores (etapa 2) */
+  if (cabinaNueva) cabinaNueva.actualizar(vuelo, dt, { controles, SW, dtSim: dt * vel });   /* la mirilla de la tolva (etapa 1), las pantallas y los anunciadores (etapa 2) y la hélice (25/11: gira con el tiempo de la simulación; en pausa queda quieta) */
   if (registro && mision.fase !== 'resultado' && mision.fase !== 'intro') { registro.tic(dt * vel); registro.muestrear(vuelo); }
   mision.actualizar(dt * vel); actualizarHumo(dt); incendio.actualizar(dt); actualizarMarca(dt); actualizarPedales(dt);
   aPie.actualizar(dt, teclas, renderer.xr.isPresenting ? ejesPie : null); ejesPie.girar = 0;

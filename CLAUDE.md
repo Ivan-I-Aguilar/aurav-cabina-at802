@@ -44,6 +44,24 @@ git -c credential.https://github.com.username=Ivan-I-Aguilar push origin main
 GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no cambió», casi siempre es caché.
 
 ## Estado (22/11)
+- **Local, SIN publicar (25/11, v=20261125a): la hélice gira con el motor.** Salió al armar el video de Instagram (no giraba
+  nunca: quedaba una pala quieta delante del parabrisas). Iván eligió cómo se ve («disco tenue») y dio el ok a las vistas el 26/11
+  («Queda así»; lámina `Documents/aurav-cabina/capturas_cabina/helice_25_11.jpg`). `armarHelice` en `cabina_nueva.js`: giran las palas, sus bandas
+  rojas y las raíces de las palas (684 triángulos que venían pegados a la chapa mat02; el cono y su plato no: son de revolución) sobre
+  un eje paralelo al z de la cabina que pasa por (0; 0,2324): el centro del círculo de las cinco puntas, radio 1,54 (no el medio de la
+  caja de las palas, 0,37, ni el eje del cono, 9 mm a la izquierda). Sentido horario visto desde el asiento (sale del paso de las palas).
+  Hasta 120 rpm se ven las palas girando; de 120 a unas 500 se funden en un disco translúcido (un plano con textura radial: la fracción
+  de la vuelta que tapan raíces, palas y bandas, medida en el modelo, por `HELICE.velo` = 1,3) y en marcha queda sólo el disco. Sigue a
+  `vuelo.motor.rpmHel` con el tiempo de la simulación (`dtSim`: en pausa queda quieta). Llamadas de la hélice: 3 parada (antes 2), 1 en
+  marcha. Probado en PC con el juego corriendo: parada, arranque, ralentí, vuelo, bandera en vuelo, fuego (el humo del capó sigue
+  tapando las palas: por eso llevan `renderOrder` −1) y pausa. No modela el paso (en bandera las palas quedan como están) y **en el
+  Quest no se probó**. Gancho: `__helice`. En `main.js`, de la hélice, sólo cambian el import y la llamada a `actualizar`.
+- **Cuadrante (25/11, local, SIN publicar): las perillas ya no se hunden en la consola con las palancas adelante.** El modelo lo arregló
+  la sesión del taller (commit de6b850: `levCOND`, `levHEL` y `levPOT` llevan `userData.escala` = 0,62 en `blender/cab_consola.glb`;
+  se ve girar el 62 % del recorrido lógico, que sigue en −0,9 … 0,15). Lo que faltaba en `main.js` quedó hecho junto con la
+  hélice: `pon` (en `reiniciarAvion`) aplica la palanca con `controles._aplicarPalanca(p)` —antes ponía el giro entero y al
+  reiniciar las perillas se hundían de nuevo— y `V` (el `?v=` de los GLB de la cabina) pasó a 20261125a. Verificado en PC al reiniciar
+  en la pista y en vuelo: `rotation.x` = `ang` × 0,62 en las tres palancas, las perillas a la vista y los GLB pedidos con la versión nueva.
 - **Publicado el 22/11 (con el ok de Iván: «publica todo»):** Pages sirve v=20261122e (push 6f2f444; 87 commits del 13/11 al 22/11):
   el taller entero (T1 a T17) con el botón «Taller de motores» en el menú de la cabina y «Volver a la cabina» (enlace en la PC, botón en
   la pausa de VR); el modo mecánico sólo en local (`EN_LOCAL` en `taller/main.js`). Verificado en la página publicada con el navegador
@@ -225,7 +243,7 @@ GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no ca
 | `herramientas/cab_cupula.py`, `blender/cab_cupula.glb` | **La cúpula nueva** (1b.1, 5/11; Blender): parantes del parabrisas, cabezal, postes de puerta A y B, 3 paños (central plano, laterales CURVOS: superficie reglada entre el borde del capó y el borde de arriba), faja, largueros del antepecho, jaula del techo (arco delantero, diagonales, V, marco trasero) y techo provisorio con forro. Todo por vértices y medido con rayos contra `exterior_cupula.glb`. Las caras de parantes y postes van sobre el plano cámara–borde («abanico»). Chequeos propios: vidrio contra caño, estanqueidad del frente (20.000 rayos) y silueta desde la cámara de la 360; `-- --vistas <carpeta>` renderiza con Eevee. Une por material (5 llamadas) y escribe `blender/cab_cupula_informe.json`. |
 | `herramientas/cab_cascaron.py`, `blender/cab_cascaron.glb` | **El cascarón** (etapa 1, 7/11; Blender): piso, paredes medidas con rayos contra `exterior_cupula.glb` (1,5 cm adentro; el lado roto del FSN toma el otro reflejado), pared de la tolva con la mirilla (cajón abierto, vidrio y placa `agua_tolva` con `userData.nivel`), forro del antepecho y mamparo medido contra `blender/cab_cupula.glb`. Importa los ayudantes de `cab_cupula.py`. |
 | `herramientas/cab_tablero.py`, `blender/cab_tablero.glb` | **El tablero superior** (etapa 2a, 8/11; Blender): chapa plana en z 0,96 triangulada con `delaunay_2d_cdt` (contorno medido, huecos de relojes y pantallas), fondos de relojes, tapas, marcos y vidrios de pantallas, anunciadores, `swFPUMP` + guarda, soporte Garmin, perillas y la repisa hasta la pared de la tolva (ancho medido con rayos, `x_pared`). Escribe `userData.tablero` (centros) en la chapa y `blender/cab_tablero_informe.json`. Medidas con `cab_foto360.rayo` y la pose de `cupula_puntos.json`. |
-| `cabina_nueva.js` | Carga la cabina nueva con `?cabina=nueva`: `PIEZAS = ['cab_cupula', 'cab_cascaron', 'cab_tablero']`; el exterior es `exterior_cupula.glb`; devuelve `actualizar(vuelo, dt, { controles, SW })` (mirilla, pantallas y anunciadores), `instrumentos` (anemómetro y altímetro, con la clase `Instrumentos` que main.js le pasa), `pantallas` y `tablero` (el `userData.tablero` de la chapa). Con `?cabina=vieja` (o nada) sigue la FSX con sus parches. |
+| `cabina_nueva.js` | Carga la cabina nueva con `?cabina=nueva`: `PIEZAS = ['cab_cupula', 'cab_cascaron', 'cab_tablero']`; el exterior es `exterior_cupula.glb`; devuelve `actualizar(vuelo, dt, { controles, SW })` (mirilla, pantallas y anunciadores), `instrumentos` (anemómetro y altímetro, con la clase `Instrumentos` que main.js le pasa), `pantallas` y `tablero` (el `userData.tablero` de la chapa). Con `?cabina=vieja` (o nada) sigue la FSX con sus parches. **25/11:** `armarHelice(exterior)` cuelga las palas, las bandas y las raíces de las palas de un grupo que gira con `vuelo.motor.rpmHel` y pone el disco translúcido de marcha (constantes `HELICE` y `COBERTURA`; `actualizar` recibe además `dtSim`, el tiempo de la simulación del cuadro). |
 | `pantallas.js` | **Pantallas en vivo del tablero nuevo** (2b, 8/11): clase `Pantallas(raiz, tablero)` con G5 de actitud, HSI de rumbo, MVP-50 y el display del FRDS dibujados en canvas (escalas iguales a `instrumentos.js`), más los cuatro anunciadores con textura apagada/prendida; `actualizar(dt, estado)` con lecturas, rumbo, batería, fuego, frds, etc. Y la clase `Rotulos(raiz)` (etapa 3): dibuja en un canvas transparente los títulos, recuadros y rótulos de cada placa que trae `userData.panel`. |
 | `herramientas/cab_asiento.py`, `blender/cab_asiento.glb` | **Bastón, piso y varillaje** (etapa 6, 11/11; Blender): caña cromada, empuñadura y botón como mallas `palanca_*` (main.js las gira desde PIVOTE), fuelle, parches antideslizantes, varillas rojas. |
 | `herramientas/cab_radios.py`, `blender/cab_radios.glb` | **Consola de radios compacta** (etapa 5, 11/11; Blender): caja sobre la pared derecha y bloque inclinado con la cara de los equipos (`userData.radios`); los equipos los dibuja `radios.js`. |
@@ -280,6 +298,13 @@ GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no ca
   7/11 `__ronda`, `__vista` y `__sonda` igual andan (a los 250 ms dibujan un cuadro a mano y la cámara tiene un aspecto de
   repuesto), y las capturas del navegador salen igual; pero las vistas a pie quedan mal encuadradas y todo es más lento:
   mejor mostrar el panel (`show_pane preview`) antes de la ronda.
+- **Si la sesión no está abierta en ninguna ventana (25/11)** el panel no se puede mostrar y `requestAnimationFrame` no corre nunca,
+  pero los temporizadores sí. Para que el juego corra de verdad (el bucle entero, a unos 40 cuadros por segundo, con capturas bien
+  encuadradas): `resize_window` a 1024 × 768, navegar a `/version.txt` y, desde la consola, traer el texto de `index.html` con `fetch`,
+  poner `window.requestAnimationFrame = cb => setTimeout(() => cb(performance.now()), 14)` y `window.cancelAnimationFrame = clearTimeout`,
+  y recién ahí `document.open(); document.write(html); document.close()`. Para congelar un instante y capturarlo, `__vel = 1e-9` (con 0
+  no: vale 1). En ralentí con la hélice adelante el avión rueda solo: una cámara a pie puesta con `__desde` queda atrás si no se congela.
+  Si el puerto 8765 lo tiene el servidor de otra sesión, la configuración `cabina-helice` de `.claude/launch.json` sirve lo mismo en el 8774.
 - **Piloto de prueba del nivel 2 (12/11):** con `?nivel=2&semilla=S` y la pantalla de inicio pasada,
   `const ap = await (await import('./herramientas/piloto_prueba.js?v=' + Date.now())).volarNivel2({ vel: 3 })`; `ap.estado()` dice fase,
   posición, altura, paso del checklist y lo anotado; `ap.parar()`. Opciones: `modo: 'gate'`, `aglDescarga`, `vDescarga`, `desvio` (m, para
