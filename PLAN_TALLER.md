@@ -1349,6 +1349,27 @@ la cabina como lección. Es el último bloque del plan: el curso ya tiene sus nu
    `voces.ps1`), o se espera a que alguien los valide. Sin grabar, en el Quest el curso es mudo.
 - **Lo que no se puede probar acá:** el casco.
 
+## 17. Lo que encontró Iván al usarlo (30/11) y cómo quedó (v=20261130a, commit `843f7cc`, sin publicar)
+Con el taller ya publicado (22/11) Iván lo usó y dijo tres cosas. Las dos primeras son errores y están corregidas en local; la
+tercera es de fondo y queda abierta.
+- **«Los puntos con números alrededor del avión no funcionan.»** El rayo con que se señalan las marcas usaba el alcance de los
+  paneles: 6 m en el casco y 20 en la PC. Desde la nariz sólo 3 de los 9 discos quedan a menos de 6 m, y desde el atril,
+  ninguno; además un disco mide 14 cm de radio (a 10 m, grado y medio: con la mano no se le emboca). Ahora las marcas tienen
+  alcance propio (80 m) y tolerancia (0,03 rad, a lo sumo 35 cm al costado; gana la más cercana a la dirección del rayo), la
+  señalada se agranda, en el casco el rayo se estira hasta ella y en la PC el cursor pasa a ser una mano. No se toma una marca
+  si el rayo da antes en un panel, en la pieza abierta o en el motor; con una pieza o MI AVANCE abiertos hay que tocarla justo.
+- **«Una vez que entrás a la oficina del fondo no salís más.»** La puerta era un hueco de 1 m (medio metro de paso) en una
+  pared de vidrio, con un parante en el medio y el zócalo cruzándola: no se veía que era una puerta. Ahora ocupa un paño
+  entero (1,64 m; 1,14 de paso), con marco verde, felpudo y los carteles SALIDA (adentro) y OFICINA · CRÉDITOS (afuera). El
+  choque al caminar se medía en el origen del jugador: en el casco la cabeza se aparta de ese origen y la pared «estaba»
+  corrida; ahora se mide en la cabeza. Y en la PC hay un botón «Ir al atril (inicio)» (en el casco ya estaba la pausa).
+- **Pruebas:** recorrido 133 (4 nuevas, de las marcas), mandos 31 (2 nuevas, de caminar), curso 9, piloto 15; con clics de
+  verdad, una marca a 11 m desde el atril, el disco que se agranda bajo el mouse, caminar con W desde la oficina y el botón
+  del atril. **Por qué no lo habían encontrado las pruebas:** ninguna tocaba una marca con el rayo (se usaba `saltarAPunto`), y
+  ninguna caminaba. En el Quest no se probó nada.
+- **«El juego no me vuela la cabeza» / «no me termina de convencer».** No es un error: es el aspecto y la sensación. Queda
+  para conversarlo con él antes de escribir un plan (qué le falta: cómo se ve, cómo se siente, qué pasa).
+
 ## Fuera de alcance (por ahora)
 El motor real (hace falta el manual), constancia y envío al aula virtual, celular y modo cámara, manos animadas, el AT-802 con el
 capó abierto y su motor de verdad, varios alumnos a la vez o un instructor en vivo, y el fotorrealismo (las fotos no van al repo).

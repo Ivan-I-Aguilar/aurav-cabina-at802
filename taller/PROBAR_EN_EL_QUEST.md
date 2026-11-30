@@ -51,7 +51,9 @@ Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda 
 ## 3. Qué mirar en el casco
 - **La dinámica nueva (16/11), que es lo que más depende del casco:**
   - *El recorrido del avión:* atril → EMPEZAR EL CURSO → los nueve puntos. ¿Se leen los discos y las tarjetas? ¿Los saltos de
-    SIGUIENTE marean? ¿Se llega bien tocando un disco o una marca del piso con el rayo?
+    SIGUIENTE marean? ¿Se llega bien tocando un disco o una marca del piso con el rayo? (Corregido el 30/11: el rayo llegaba sólo a 6 m y casi
+    ningún disco respondía. Ahora llega a todos, no hace falta acertarles justo, el disco señalado se agranda y el rayo se
+    estira hasta él: hay que ver con el casco si se nota y si alcanza con esa tolerancia.)
   - *El motor dentro del capó:* junto al avión se ve como una radiografía azul. ¿Se entiende dónde va y qué tamaño tiene?
   - *VER EL MOTOR:* la primera impresión a escala real, a 3,2 m. ¿Impacta? ¿Entra entero en la vista? ¿Se ve nítido o empastado?
   - *Girarlo:* de cerca con el grip (una mano lo lleva, dos lo achican o lo agrandan) y de lejos con el rayo + grip (como un plato).
@@ -94,6 +96,9 @@ Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda 
 - **Fluidez:** que no tironee en ningún lugar (frente al motor, mirando la nave entera desde el portón, junto al AT-802). En la PC, la
   peor vista da 61 llamadas y 56 k triángulos, y junto al avión 46 y 128 k (con una lección abierta: hélice 56 y 127 k, ala 50 y 92 k, cola 36 y 83 k, tren 41 y 124 k, nariz 39 y 129 k, tolva 41 y 133 k, compuerta 38 y 124 k, cabina 34 y 133 k; con MI AVANCE abierto, 44 y 124 k; tope del plan: 75 y 200 k); el número que manda es el
   del casco.
+- **La oficina del fondo (30/11):** se entra y se sale por la puerta de marco verde, que tiene un felpudo y el cartel SALIDA
+  por dentro. Las paredes son de vidrio y no se cruzan. ¿Se emboca la puerta caminando con el joystick? (El choque se mide
+  ahora donde está tu cabeza, no en el centro de tu zona de juego.) Si quedás encerrado en cualquier lado: B o Y → «A la partida».
 - **Mareo:** caminar con el joystick izquierdo, girar de a 30° con el derecho, y los saltos con fundido del atril y de la pausa.
 - **Legibilidad:** el atril, los paneles de la mesa (instrumentos, estaciones), el cartel de arriba del holograma, las preguntas, el
   riel del banco, el pizarrón de los créditos y la leyenda.
@@ -109,6 +114,6 @@ Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda 
 
 ## 4. Lo que no se pudo probar desde la PC
 Todo lo de arriba que dice «grip», «gatillo», «joystick», «B o Y», «sacarse el casco» y la fluidez real: en la PC se probó con los
-mandos simulados por código (`__taller.probarMandos()`, 29 pruebas), el piloto de prueba (`__taller.probarPiloto()`, 15) y el
-recorrido del avión (`__taller.probarRecorrido()`, 129, con rayos desde el ojo a cada tarjeta y al panel de cada lección) y el
+mandos simulados por código (`__taller.probarMandos()`, 31 pruebas), el piloto de prueba (`__taller.probarPiloto()`, 15) y el
+recorrido del avión (`__taller.probarRecorrido()`, 133, con rayos desde el ojo a cada tarjeta y al panel de cada lección) y el
 curso (`__taller.probarCurso()`, 9), pero eso no reemplaza ponerse el casco.
