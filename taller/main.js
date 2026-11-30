@@ -19,7 +19,7 @@ import {STATIONS, LEGEND, QUIZ, ORDER} from './content.js?v=20261122d';
 import {crearHolograma, crearProyector, envolverMotor} from './holograma.js?v=20261122d';
 import {crearPanel, crearPanelMotor, crearPanelEstaciones, crearPanelPreguntas, crearCartel, crearPlacaCuadrante, crearPanelAtril, crearPanelMecanico} from './paneles.js?v=20261122d';
 import {INSPECCION, TAREAS, AVISO_MECANICO} from './mecanico.js?v=20261122d';
-import {crearFamiliarizacion, PUNTOS as PUNTOS_AVION} from './familiarizacion.js?v=20261122d';
+import {crearFamiliarizacion, PUNTOS as PUNTOS_AVION} from './familiarizacion.js?v=20261130a';
 import {crearPiezaHolo} from './piezaholo.js?v=20261122d';
 import {LECCIONES} from './lecciones.js?v=20261122d';
 import {avanceDeLeccion, textoAvance, crearPanelResumen, leerCurso, guardarCurso, borrarCurso} from './curso.js?v=20261122d';
@@ -27,7 +27,7 @@ import {crearPanelLeccion, crearRotulosPartes, crearRepaso} from './leccion.js?v
 import {crearLlamadas} from './llamadas.js?v=20261122d';
 import {DURATION, FAULT_T, RESET_T, inpAt, stationAt, poseHolograma, POSE_BASE} from './recorrido.js?v=20261122d';
 
-export const VERSION = '20261122e';
+export const VERSION = '20261130a';
 const PARAM = new URLSearchParams(location.search);
 // el modo mecánico se abre sólo en local (la PC o la red de la casa), nunca en la página publicada, hasta la validación de AAXOD (3b)
 const EN_LOCAL = /^(localhost|127(\.\d+){3}|\[::1\]|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(location.hostname) || location.hostname.endsWith('.local');
@@ -308,6 +308,7 @@ function juntarOpacos(raiz) {
 // En el marco del hangar (cuelgan de él). Los rectángulos de choque vienen en userData.choques; el atril, en userData.atril.
 const choquesMuebles = []; // [x0, x1, z0, z1] en el mundo
 let datosAtril = null;
+let datosPuertaOficina = null; // {x: [x0, x1], z, alto, techo} en el marco del hangar (taller_muebles.py)
 function lienzo(w, h, dibujar) {
   const cv = document.createElement('canvas');
   cv.width = w;
@@ -392,6 +393,7 @@ if (hangar)
     gm.scene.traverse((o) => {
       if (o.userData.choques) for (const [x0, x1, z0, z1] of JSON.parse(o.userData.choques)) choquesMuebles.push([x0, x1, z0 + DESPLAZAR_HANGAR, z1 + DESPLAZAR_HANGAR]);
       if (o.userData.atril) datosAtril = JSON.parse(o.userData.atril);
+      if (o.userData.puerta_oficina) datosPuertaOficina = JSON.parse(o.userData.puerta_oficina);
       if (!o.isMesh) return;
       const n = o.material.name || '';
       if (n.includes('muebles_vidrio')) o.material = new THREE.MeshStandardMaterial({color: 0xcfe3ef, transparent: true, opacity: 0.16, roughness: 0.1, metalness: 0, depthWrite: false, side: THREE.DoubleSide});
@@ -410,6 +412,30 @@ if (hangar)
     });
     hangar.add(gm.scene);
     juntarOpacos(hangar); // T10: una sola llamada para el piso, la estructura, el afuera y los muebles
+    // Los carteles de la puerta de la oficina (30/11: las paredes son de vidrio y la puerta no se distinguía; quien entraba no
+    // encontraba por dónde salir). Sobre el dintel: SALIDA por dentro y OFICINA · CRÉDITOS por fuera. El marco verde y el felpudo
+    // vienen en el modelo (herramientas/taller_muebles.py); acá va el texto. En el marco del hangar, como los muebles
+    if (datosPuertaOficina) {
+      const {x, z, alto, techo} = datosPuertaOficina;
+      const cartelPuerta = (texto, fondo, haciaAfuera) => {
+        const t = lienzo(512, 128, (g, w, h) => {
+          g.fillStyle = fondo;
+          g.fillRect(0, 0, w, h);
+          g.fillStyle = '#ffffff';
+          g.font = 'bold 66px Arial';
+          g.textAlign = 'center';
+          g.textBaseline = 'middle';
+          g.fillText(texto, w / 2, h / 2 + 4, w - 36);
+        });
+        const m = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 0.3), new THREE.MeshBasicMaterial({map: t, toneMapped: false}));
+        m.name = 'cartel-puerta-oficina';
+        m.position.set((x[0] + x[1]) / 2, (alto + 0.06 + techo - 0.08) / 2, z + (haciaAfuera ? 0.05 : -0.05)); /* por fuera = hacia el portón (+z) */
+        if (!haciaAfuera) m.rotation.y = Math.PI;
+        hangar.add(m);
+      };
+      cartelPuerta('OFICINA · CRÉDITOS', '#082440', true);
+      cartelPuerta('SALIDA', '#2f9e5b', false);
+    }
   } catch (e) {
     console.warn('taller: muebles.glb no cargó', e);
   }
@@ -1234,7 +1260,9 @@ renderer.domElement.addEventListener('pointermove', (e) => {
   if (!arrastre) {
     const a = apuntado(rayoDesdeMouse(e));
     hoverPC = a && a.tipo === 'panel' ? a.id : null;
-    renderer.domElement.style.cursor = a && a.id ? 'pointer' : rayoTocaPieza(rayo) ? 'grab' : 'default';
+    const m = marcaBajoElRayo(rayo, !!a);
+    marcaPC = m ? m.i : -1;
+    renderer.domElement.style.cursor = (a && a.id) || m ? 'pointer' : rayoTocaPieza(rayo) ? 'grab' : 'default';
     return;
   }
   if (arrastre.palancaLeccion) {
@@ -1274,7 +1302,7 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 const soltar = (e) => {
   if (arrastre && !palancaMouse && e && Math.hypot(e.clientX - arrastre.x0, e.clientY - arrastre.y0) < 5) {
     if (arrastre.a && arrastre.a.id) accionar(arrastre.a);
-    else if (!tocarMarca(rayoDesdeMouse(e))) intentarIdentificar(rayoDesdeMouse(e));
+    else if (!tocarMarca(rayoDesdeMouse(e), !!arrastre.a)) intentarIdentificar(rayoDesdeMouse(e));
   }
   arrastre = null;
   palancaMouse = null;
@@ -1326,23 +1354,32 @@ function limitar(p) {
   }
 }
 const antesDeCaminar = new THREE.Vector3();
+const cabezaAlCaminar = new THREE.Vector3();
 function caminar(dt, ejeX, ejeY) {
   if (!ejeX && !ejeY) return;
   camara.getWorldDirection(tmp);
   tmp.y = 0;
   tmp.normalize();
   tmp2.set(-tmp.z, 0, tmp.x);
-  antesDeCaminar.copy(jugador.position);
-  jugador.position.addScaledVector(tmp, -ejeY * 1.5 * dt).addScaledVector(tmp2, ejeX * 1.5 * dt);
-  limitar(jugador.position);
+  // Los choques se miran donde está la CABEZA, no en el origen del jugador. En el casco la cabeza se aparta de ese origen todo lo
+  // que el alumno se movió en su habitación (medio metro es común): con el origen como cuerpo, la pared «estaba» corrida y la puerta
+  // de la oficina, que deja pasar por medio metro, no se podía embocar («una vez que entrás a la oficina no salís más», Iván,
+  // 30/11). En la PC la cabeza está sobre el origen: da lo mismo que antes
+  camara.getWorldPosition(cabezaAlCaminar).setY(0);
+  antesDeCaminar.copy(cabezaAlCaminar);
+  cabezaAlCaminar.addScaledVector(tmp, -ejeY * 1.5 * dt).addScaledVector(tmp2, ejeX * 1.5 * dt);
+  limitar(cabezaAlCaminar);
   // el avión: si el paso entra en una celda ocupada, se desliza por el eje que quede libre o no se mueve (si ya estaba adentro, por
   // un salto o al entrar en VR, se lo deja salir)
-  if (bloqueado(jugador.position.x, jugador.position.z) && !bloqueado(antesDeCaminar.x, antesDeCaminar.z)) {
-    const {x, z} = jugador.position;
-    if (!bloqueado(x, antesDeCaminar.z)) jugador.position.z = antesDeCaminar.z;
-    else if (!bloqueado(antesDeCaminar.x, z)) jugador.position.x = antesDeCaminar.x;
-    else jugador.position.copy(antesDeCaminar);
+  if (bloqueado(cabezaAlCaminar.x, cabezaAlCaminar.z) && !bloqueado(antesDeCaminar.x, antesDeCaminar.z)) {
+    const {x, z} = cabezaAlCaminar;
+    if (!bloqueado(x, antesDeCaminar.z)) cabezaAlCaminar.z = antesDeCaminar.z;
+    else if (!bloqueado(antesDeCaminar.x, z)) cabezaAlCaminar.x = antesDeCaminar.x;
+    else cabezaAlCaminar.copy(antesDeCaminar);
   }
+  /* el jugador se corre lo mismo que pudo correrse la cabeza */
+  jugador.position.x += cabezaAlCaminar.x - antesDeCaminar.x;
+  jugador.position.z += cabezaAlCaminar.z - antesDeCaminar.z;
 }
 // ------------------------------------------------------------ el AT-802 en su puesto (T6, tramo 1 adelantado)
 // juegos/at802.glb: el MISMO avión del simulador y de los otros juegos (juegos/LEEME.md); en este repo se carga de ahí, no se copia.
@@ -1486,6 +1523,12 @@ if (hangar)
     console.warn('taller: juegos/at802.glb no cargó', e);
   }
 
+// En la PC, «Ir al atril» lleva a la entrada desde cualquier lado (30/11: no había forma de volver sin caminar; en el casco está la
+// pausa, con B o Y, que tiene los mismos saltos)
+document.getElementById('atril')?.addEventListener('click', (e) => {
+  saltarA('partida');
+  e.currentTarget.blur(); /* que las teclas sigan yendo al juego */
+});
 // ------------------------------------------------------------ VR: entrar, joysticks (caminar y girar de a 30°), rayos, grip y gatillo
 const botonVR = document.getElementById('vr');
 if (navigator.xr)
@@ -1574,10 +1617,28 @@ function ponerEn(d) {
 function saltarAPunto(i) {
   return fam ? saltarA(fam.destino(i)) : saltarA('at802');
 }
-function tocarMarca(r) {
-  const i = fam ? fam.marcaTocada(r) : -1;
-  if (i < 0) return false;
-  saltarAPunto(i);
+// Las MARCAS del recorrido (los discos numerados y las del piso) se señalan con el rayo o el mouse y llevan a su punto. Tienen
+// alcance propio y tolerancia (familiarizacion.js, marcaApuntada): con el alcance del rayo de los paneles (6 m en el casco) casi
+// ninguna respondía. Con una pieza o el resumen abiertos hay que tocarlas justo (y los discos están escondidos): que un gatillo
+// que le erra a un botón no saque al alumno de la lección
+const opcionesMarca = () => ({tolerancia: piezaAbierta || resumenAbierto ? 0 : 0.03});
+/** el rayo pasa por el motor en holograma, cuando está en la mesa o a tamaño real (no dentro del capó): una esfera */
+function rayoTocaMotor(r) {
+  if (enCapo || !motorGrupo) return false;
+  const radio = 1.1 * motorGrupo.scale.x;
+  return r.ray.direction.dot(vRayoPieza.copy(motorGrupo.position).sub(r.ray.origin)) > 0 && r.ray.distanceSqToPoint(motorGrupo.position) < radio * radio;
+}
+/** la marca que señala el rayo r ({i, distancia}) o null; nada si el rayo da antes en un panel, en la pieza abierta o en el motor */
+function marcaBajoElRayo(r, hayPanel) {
+  if (!fam || hayPanel || salto || rayoTocaPieza(r) || rayoTocaMotor(r)) return null;
+  return fam.marcaApuntada(r, opcionesMarca());
+}
+let marcaPC = -1; // el punto cuya marca está bajo el mouse (se agranda, y el cursor pasa a ser una mano)
+let marcaVR = -1; // lo mismo con el rayo de una mano
+function tocarMarca(r, hayPanel = false) {
+  const m = marcaBajoElRayo(r, hayPanel);
+  if (!m) return false;
+  saltarAPunto(m.i);
   return true;
 }
 // la pieza que está abierta en holograma «en las manos» (§15.2b); la arma piezaholo.js
@@ -2505,7 +2566,7 @@ const manos = [0, 1].map((i) => {
     if (panelVR.visible) return panelVR.gatillo(c);
     const a = apuntado(rayoDesdeControl(c));
     if (a && a.id) accionar(a);
-    else if (!tocarMarca(rayoDesdeControl(c))) intentarIdentificar(rayoDesdeControl(c)); // el modo mecánico: el gatillo sobre el holograma responde «señalá…»
+    else if (!tocarMarca(rayoDesdeControl(c), !!a)) intentarIdentificar(rayoDesdeControl(c)); // el modo mecánico: el gatillo sobre el holograma responde «señalá…»
   });
   c.addEventListener('squeezestart', () => Object.assign(c.userData, {grip: true, gripNuevo: true}));
   c.addEventListener('squeezeend', () => (c.userData.grip = false));
@@ -2592,6 +2653,7 @@ function rayoTocaHolograma(c) {
 }
 function manosVR() {
   hoverVR = null;
+  marcaVR = -1;
   for (const c of manos) {
     let agarroControl = false;
     if (ubicar.mano === c && !c.userData.grip) soltarPieza();
@@ -2626,6 +2688,12 @@ function manosVR() {
     const a = apuntado(rayoDesdeControl(c));
     c.userData.linea.scale.z = a ? a.distancia : 0.6;
     if (a && a.tipo === 'panel') hoverVR = a.id;
+    // una marca del recorrido bajo el rayo: se agranda y el rayo se estira hasta ella (así se ve que el gatillo va a llevar ahí)
+    const m = marcaBajoElRayo(rayo, !!a);
+    if (m) {
+      marcaVR = m.i;
+      c.userData.linea.scale.z = m.distancia;
+    }
     if (c.userData.gatillo && a && a.id && a.id.startsWith('lec_p_')) ponerPalancaLeccion(a.u, a.id.slice(6)); // con el gatillo apretado, la palanca sigue al rayo
   }
   if (controles) controles.actualizar();
@@ -2977,6 +3045,39 @@ function probarMandos() {
     aplicarPose();
     ok('A LA MESA lo deja al 35 % sobre la mesa', presentacion === 'mesa' && Math.abs(motorGrupo.scale.x - ESCALA_HOLO) < 1e-6 && motorGrupo.position.distanceTo(CENTRO_HOLO) < 0.5, +motorGrupo.scale.x.toFixed(3));
     presentacion = presAntes;
+  }
+  // CAMINAR (30/11, Iván: «una vez que entrás a la oficina del fondo no salís más»). De la oficina se sale por la puerta; el vidrio
+  // no se cruza; y el choque se mide donde está la CABEZA: en el casco la cabeza se aparta del origen del jugador, y midiendo en el
+  // origen la puerta no se podía embocar y el vidrio se cruzaba
+  if (hangar && datosPuertaOficina) {
+    const zP = datosPuertaOficina.z + DESPLAZAR_HANGAR; // la pared del frente de la oficina, en el mundo
+    const [x0P, x1P] = datosPuertaOficina.x;
+    const xP = (x0P + x1P) / 2;
+    const camAntes = {pos: camara.position.clone(), quat: camara.quaternion.clone()};
+    const andar = (xCabeza, zCabeza, aparte = [0, 0], seg = 4) => {
+      jugador.position.set(xCabeza - aparte[0], 0, zCabeza - aparte[1]);
+      camara.position.set(aparte[0], ALTURA_OJOS, aparte[1]); // lo que la cabeza se aparta del origen del jugador (en el casco)
+      camara.rotation.set(0, Math.PI, 0); // mirando hacia +z: para donde está la puerta
+      let xMin = Infinity;
+      let xMax = -Infinity;
+      for (let k = 0; k < seg * 60; k++) {
+        caminar(1 / 60, 0, -1);
+        camara.getWorldPosition(tmp);
+        if (Math.abs(tmp.z - zP) < 0.3) {
+          xMin = Math.min(xMin, tmp.x);
+          xMax = Math.max(xMax, tmp.x);
+        }
+      }
+      return {x: +tmp.x.toFixed(2), z: +tmp.z.toFixed(2), cruzaPor: xMin <= xMax ? [+xMin.toFixed(2), +xMax.toFixed(2)] : null};
+    };
+    const porLaPuerta = andar(xP, zP - 3);
+    const contraElVidrio = andar(x0P - 2, zP - 2);
+    const cabezaEnLaPuerta = andar(xP, zP - 3, [0.6, 0.3]);
+    const cabezaEnElVidrio = andar(x1P + 0.4, zP - 3, [0.9, 0]); // la cabeza frente al vidrio; el origen del jugador, frente a la puerta
+    camara.position.copy(camAntes.pos);
+    camara.quaternion.copy(camAntes.quat);
+    ok('caminar: de la oficina se sale por la puerta (1 m o más de paso) y el vidrio no se cruza', porLaPuerta.z > zP + 1 && contraElVidrio.z < zP - 0.2 && x1P - x0P - 0.5 >= 1, {porLaPuerta, contraElVidrio, paso: +(x1P - x0P - 0.5).toFixed(2)});
+    ok('caminar: el choque se mide en la cabeza (cabeza apartada del origen, como en el casco): pasa si la CABEZA está frente a la puerta y no pasa si está frente al vidrio', cabezaEnLaPuerta.z > zP + 1 && !!cabezaEnLaPuerta.cruzaPor && cabezaEnLaPuerta.cruzaPor[0] > x0P + 0.2 && cabezaEnLaPuerta.cruzaPor[1] < x1P - 0.2 && cabezaEnElVidrio.z < zP - 0.2, {cabezaEnLaPuerta, cabezaEnElVidrio});
   }
   // dejar todo como al principio: el holograma en su lugar, sin estación, sin corte, motor a ralentí
   for (const c of manos) ponerMano(c, lejos);
@@ -3495,6 +3596,68 @@ function probarRecorrido() {
     saltarAPunto(1);
     saltar();
     ok('un salto a otro punto cierra la pieza abierta y deja a la vista la tarjeta del punto nuevo', abierta && !piezaAbierta && !leccion && fam.activo === 1 && fam.tarjeta.malla.visible && !rotuloLeccion.malla.visible, {abierta, sigue: !!piezaAbierta, activo: fam.activo});
+  }
+  {
+    // Las MARCAS (30/11, Iván: «los puntos con números alrededor del avión no funcionan»): el rayo de la mano llegaba a 6 m y casi
+    // todos los discos quedaban más lejos. Con el rayo y el gatillo simulados, desde el punto 1: el disco más LEJANO lleva a su
+    // punto; apuntándole un grado al costado, también; cuatro grados por encima, no; con la tarjeta en el medio, no; y con una
+    // pieza abierta, pasarle cerca a una marca del piso no saca al alumno de la lección
+    const irAlUno = () => {
+      cerrarPieza();
+      saltarAPunto(0);
+      saltar();
+      camara.updateMatrixWorld(true);
+      return camara.getWorldPosition(new THREE.Vector3()).add(new THREE.Vector3(0.2, -0.35, 0)); // la mano, junto al cuerpo
+    };
+    const disparar = (desde, hacia) => {
+      ponerMano(manos[1], desde, hacia);
+      cuadroVR();
+      const apuntada = marcaVR;
+      const largoRayo = manos[1].userData.linea.scale.z;
+      manos[1].dispatchEvent({type: 'selectstart'});
+      cuadroVR();
+      manos[1].dispatchEvent({type: 'selectend'});
+      ponerMano(manos[1], new THREE.Vector3(0, -5, 0));
+      saltar();
+      return {apuntada, largoRayo: +largoRayo.toFixed(2), activo: fam.activo};
+    };
+    let mano = irAlUno();
+    const lejos = fam.puntos.map((p, i) => ({i, d: p.marcaM.distanceTo(mano)})).sort((a, b) => b.d - a.d)[0];
+    const disco = fam.puntos[lejos.i].marcaM;
+    const directo = disparar(mano, disco);
+    ok('marcas: desde el punto 1, el gatillo sobre el disco más lejano (a más de 6 m) lleva a su punto; antes de apretar, ese disco queda señalado y el rayo se estira hasta él', lejos.d > 6 && directo.apuntada === lejos.i && Math.abs(directo.largoRayo - lejos.d) < 0.3 && directo.activo === lejos.i, {punto: lejos.i + 1, metros: +lejos.d.toFixed(1), ...directo});
+    mano = irAlUno();
+    const alCostado = disparar(mano, mano.clone().add(disco.clone().sub(mano).applyAxisAngle(new THREE.Vector3(0, 1, 0), THREE.MathUtils.degToRad(1))));
+    mano = irAlUno();
+    const porEncima = disparar(mano, disco.clone().add(new THREE.Vector3(0, lejos.d * Math.tan(THREE.MathUtils.degToRad(4)), 0)));
+    ok('marcas: apuntando un grado al costado del disco, igual lleva; cuatro grados por encima, no', alCostado.activo === lejos.i && porEncima.activo === 0 && porEncima.apuntada === -1, {alCostado, porEncima});
+    // con la tarjeta en el medio: la mano delante de la tarjeta, en línea con una marca del piso que queda detrás de ella
+    mano = irAlUno();
+    avanzar(1 / 60);
+    const tj = fam.tarjeta.malla;
+    tj.updateWorldMatrix(true, false);
+    const centroT = tj.getWorldPosition(new THREE.Vector3());
+    const frenteT = new THREE.Vector3(0, 0, 1).applyQuaternion(tj.getWorldQuaternion(new THREE.Quaternion()));
+    const detras = fam.puntos.map((p, i) => ({i, m: p.pieM})).filter((q) => q.i !== 0 && q.m.clone().sub(centroT).dot(frenteT) < -1)[0];
+    const conTarjeta = detras ? disparar(centroT.clone().add(centroT.clone().sub(detras.m).normalize().multiplyScalar(0.5)), detras.m) : null;
+    ok('marcas: con la tarjeta en el medio, el gatillo no lleva a la marca que queda detrás de ella', !!detras && conTarjeta.activo === 0 && conTarjeta.apuntada === -1, {detras: detras && detras.i + 1, ...conTarjeta});
+    // con una pieza abierta: un rayo que le pasa a 26 cm a una marca del piso lejana (sin nada abierto, la tolerancia la toma: a
+    // más de 9 m da 27 cm o más; con algo abierto hay que tocarla, y la marca mide 24 cm de radio)
+    mano = irAlUno();
+    accionar({tipo: 'panel', id: 'fam_holo'});
+    avanzar(1 / 60);
+    const libreDePieza = (m) => {
+      ponerMano(manos[1], mano, m);
+      return !rayoTocaPieza(rayoDesdeControl(manos[1]));
+    };
+    const piso = fam.puntos.map((p, i) => ({i, m: p.pieM, d: p.pieM.distanceTo(mano)})).filter((q) => q.d > 9.2 && libreDePieza(q.m)).sort((a, b) => a.d - b.d)[0];
+    const cerca = piso ? piso.m.clone().add(new THREE.Vector3(0, 0.26, 0)) : null;
+    const conPieza = piso ? disparar(mano, cerca) : null;
+    const seguiaAbierta = !!piezaAbierta;
+    mano = irAlUno();
+    const sinPieza = piso ? disparar(mano, cerca) : null;
+    ok('marcas: con una pieza abierta, pasarle cerca a una marca del piso no saca al alumno de la lección (sin nada abierto, sí lleva)', !!piso && conPieza.activo === 0 && conPieza.apuntada === -1 && seguiaAbierta && sinPieza.activo === piso.i, {marca: piso && piso.i + 1, metros: piso && +piso.d.toFixed(1), conPieza, seguiaAbierta, sinPieza});
+    cerrarPieza();
   }
   accionar({tipo: 'panel', id: 'fam_motor'});
   saltar();
@@ -4382,7 +4545,7 @@ function avanzar(dt) {
   // paneles: el de instrumentos y fallas a 10 Hz; el cartel cuando cambia
   panelT -= dt;
   const hover = renderer.xr.isPresenting ? hoverVR : hoverPC;
-  if (fam) fam.actualizar(renderer.xr.isPresenting ? renderer.xr.getCamera() : camara, reloj, {hover, abierto: piezaAbierta ? piezaAbierta.clave : resumenAbierto ? '(resumen)' : null, avance: (i) => textoAvance(avanceDePunto(i))});
+  if (fam) fam.actualizar(renderer.xr.isPresenting ? renderer.xr.getCamera() : camara, reloj, {hover, abierto: piezaAbierta ? piezaAbierta.clave : resumenAbierto ? '(resumen)' : null, avance: (i) => textoAvance(avanceDePunto(i)), apuntada: renderer.xr.isPresenting ? marcaVR : marcaPC});
   seguirRotuloPieza((renderer.xr.isPresenting ? renderer.xr.getCamera() : camara).getWorldPosition(tmp), hover);
   pintarResumen(hover);
   if (fam && fam.activo !== puntoDicho) {

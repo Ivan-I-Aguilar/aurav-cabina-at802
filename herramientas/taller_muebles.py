@@ -227,17 +227,24 @@ for sx in (-1, 1):
 
 # ---------------------------------------------------------------- H7: la oficina vidriada (rincón del fondo, izquierda)
 OX0, OX1, OZ0, OZ1, OH = -W + 0.3, -11.5, -FONDO + 0.1, -53.5, 2.7
-PUERTA = (-13.6, -12.6)
 def marco_vertical(x, z):
     caja(x - 0.03, x + 0.03, 0, OH, z - 0.03, z + 0.03, BLANCO)
 # frente (z = OZ1): parantes cada ~1,6 m, la puerta y el vidrio
 xs = [OX0 + k * (OX1 - OX0) / 5 for k in range(6)]
+# LA PUERTA (30/11, Iván: «una vez que entrás a la oficina del fondo no salís más»): ocupa UN PAÑO ENTERO, entre dos parantes
+# (1,64 m; con el cuerpo de 25 cm de cada lado quedan 1,14 m de paso). Antes era un hueco de 1 m (medio metro de paso) que no se
+# distinguía de los paños de vidrio: tenía un parante en el medio y el zócalo blanco lo cruzaba de lado a lado. Ahora lleva
+# marco verde, sin zócalo, y un felpudo oscuro que cruza el umbral; el juego le pone los carteles SALIDA y OFICINA
+PUERTA = (xs[3], xs[4])
+ALTO_PUERTA = 2.1
 for x in xs:
     marco_vertical(x, OZ1)
 for x in PUERTA:
-    marco_vertical(x, OZ1)
+    caja(x - 0.05, x + 0.05, 0, ALTO_PUERTA + 0.06, OZ1 - 0.05, OZ1 + 0.05, VERDE)   # las jambas, más gruesas que los parantes
 caja(OX0, OX1, OH - 0.08, OH, OZ1 - 0.03, OZ1 + 0.03, BLANCO)
-caja(OX0, OX1, 0, 0.1, OZ1 - 0.03, OZ1 + 0.03, BLANCO)
+caja(OX0, PUERTA[0], 0, 0.1, OZ1 - 0.03, OZ1 + 0.03, BLANCO)                        # el zócalo, a los dos lados de la puerta
+caja(PUERTA[1], OX1, 0, 0.1, OZ1 - 0.03, OZ1 + 0.03, BLANCO)
+caja(PUERTA[0] + 0.15, PUERTA[1] - 0.15, 0.002, 0.012, OZ1 - 0.6, OZ1 + 0.6, GRIS_OSC)   # el felpudo: por acá se pasa
 for xa, xb in zip(xs, xs[1:]):
     tramos = [(xa, xb)]
     if xa < PUERTA[1] and xb > PUERTA[0]:
@@ -245,8 +252,9 @@ for xa, xb in zip(xs, xs[1:]):
     for ta, tb in tramos:
         if tb - ta > 0.08:
             vidrio.quad((ta + 0.03, 0.1, OZ1), (tb - 0.03, 0.1, OZ1), (tb - 0.03, OH - 0.08, OZ1), (ta + 0.03, OH - 0.08, OZ1), (1, 1, 1))
-caja(PUERTA[0], PUERTA[1], 2.1, 2.16, OZ1 - 0.03, OZ1 + 0.03, BLANCO)               # dintel
-vidrio.quad((PUERTA[0] + 0.03, 2.16, OZ1), (PUERTA[1] - 0.03, 2.16, OZ1), (PUERTA[1] - 0.03, OH - 0.08, OZ1), (PUERTA[0] + 0.03, OH - 0.08, OZ1), (1, 1, 1))
+caja(PUERTA[0], PUERTA[1], ALTO_PUERTA, ALTO_PUERTA + 0.06, OZ1 - 0.05, OZ1 + 0.05, VERDE)   # dintel
+vidrio.quad((PUERTA[0] + 0.03, ALTO_PUERTA + 0.06, OZ1), (PUERTA[1] - 0.03, ALTO_PUERTA + 0.06, OZ1), (PUERTA[1] - 0.03, OH - 0.08, OZ1), (PUERTA[0] + 0.03, OH - 0.08, OZ1), (1, 1, 1))
+PUERTA_OFICINA = {'x': [round(PUERTA[0], 4), round(PUERTA[1], 4)], 'z': OZ1, 'alto': ALTO_PUERTA, 'techo': OH}   # para los carteles del juego (marco del hangar)
 # costado (x = OX1)
 zs = [OZ0 + k * (OZ1 - OZ0) / 4 for k in range(5)]
 for z in zs:
@@ -386,6 +394,7 @@ if __name__ == '__main__':
             pizarron.construir('pizarron', 'pizarron'), cartel.construir('cartel_mantenimiento', 'cartel_mantenimiento')]
     objs[0]['choques'] = json.dumps(choques)
     objs[0]['atril'] = json.dumps(ATRIL)
+    objs[0]['puerta_oficina'] = json.dumps(PUERTA_OFICINA)
     tri = sum(sum(len(p.vertices) - 2 for p in o.data.polygons) for o in objs)
     for mt in bpy.data.materials:
         mt.use_backface_culling = False
@@ -400,6 +409,6 @@ if __name__ == '__main__':
     peso = os.path.getsize(SALIDA)
     print(f'  presupuesto → {tri} triángulos · {len(objs)} llamadas · {peso / 1e6:.3f} MB · {len(choques)} choques')
     with open(INFORME, 'w', encoding='utf-8') as f:
-        json.dump({'etapa': 'T5 (adelantada)', 'triangulos': tri, 'llamadas': len(objs), 'mb': round(peso / 1e6, 3), 'atril': ATRIL, 'choques': choques},
+        json.dump({'etapa': 'T5 (adelantada)', 'triangulos': tri, 'llamadas': len(objs), 'mb': round(peso / 1e6, 3), 'atril': ATRIL, 'puerta_oficina': PUERTA_OFICINA, 'choques': choques},
                   f, ensure_ascii=False, indent=1)
     print(f'SALIDA → {SALIDA} · informe → {INFORME} ({time.time() - t0:.0f} s)')

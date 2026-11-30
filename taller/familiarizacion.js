@@ -201,17 +201,23 @@ export function crearFamiliarizacion({avion, leyenda}) {
     const v1 = 1 - (Math.floor(i / COLS) + FILAS * visto) * dv;
     uv.set([u0, v1 - dv, u0 + du, v1 - dv, u0 + du, v1, u0, v1], q * 8);
   };
-  // las del piso no se mueven: un cuadrado acostado, con el número derecho para quien llega de frente al avión
-  P.forEach((p, i) => {
-    const q = N + i;
+  // las del piso no se mueven: un cuadrado acostado, con el número derecho para quien llega de frente al avión (k: la apuntada
+  // con el rayo o el mouse se agranda, para que se note que responde)
+  const ponerPiso = (i, k = 1) => {
+    const p = P[i];
     const d = new THREE.Vector3().subVectors(p.parteM, p.pieM).setY(0).normalize(); // hacia la parte
-    const r = new THREE.Vector3(-d.z, 0, d.x).multiplyScalar(RADIO_PISO); // la derecha de quien mira la parte
-    const f = d.clone().multiplyScalar(RADIO_PISO);
+    const r = new THREE.Vector3(-d.z, 0, d.x).multiplyScalar(RADIO_PISO * k); // la derecha de quien mira la parte
+    const f = d.clone().multiplyScalar(RADIO_PISO * k);
     const c = p.pieM;
-    pos.set([c.x - r.x - f.x, c.y, c.z - r.z - f.z, c.x + r.x - f.x, c.y, c.z + r.z - f.z, c.x + r.x + f.x, c.y, c.z + r.z + f.z, c.x - r.x + f.x, c.y, c.z - r.z + f.z], q * 12);
-    ponerUV(q, i, 0);
+    pos.set([c.x - r.x - f.x, c.y, c.z - r.z - f.z, c.x + r.x - f.x, c.y, c.z + r.z - f.z, c.x + r.x + f.x, c.y, c.z + r.z + f.z, c.x - r.x + f.x, c.y, c.z - r.z + f.z], (N + i) * 12);
+  };
+  P.forEach((p, i) => {
+    ponerPiso(i);
+    ponerUV(N + i, i, 0);
     ponerUV(i, i, 0);
   });
+  let discosOcultos = false; // con una pieza o el resumen abiertos, los discos no se dibujan (ni se pueden señalar)
+  let apuntadaAntes = -1;
   // ---- las líneas de cada disco a su parte
   const lg = new THREE.BufferGeometry().setFromPoints(P.flatMap((p) => [p.marcaM, p.parteM]));
   const lineas = new THREE.LineSegments(lg, new THREE.LineBasicMaterial({color: 0xc8e63a, transparent: true, opacity: 0.7}));
@@ -357,14 +363,45 @@ export function crearFamiliarizacion({avion, leyenda}) {
       const d = hacia(p.marcaM).normalize().add(hacia(t).normalize());
       return {x: p.pieM.x, z: p.pieM.z, yaw: Math.atan2(-d.x, -d.z), pitch: THREE.MathUtils.clamp((sube(p.marcaM) + sube(t)) / 2, -0.5, 0.6)};
     },
-    /** el punto cuya marca (el disco o la del piso) toca el rayo, o −1 */
-    marcaTocada(raycaster) {
-      const h = raycaster.intersectObject(marcas, false)[0];
-      return h ? Math.floor(h.faceIndex / 2) % N : -1;
+    /**
+     * La marca (el disco o la del piso) que SEÑALA el rayo: {i, distancia} o null. Tiene su propio ALCANCE, y no el del rayo: el
+     * de los paneles llega a 6 m en el casco y a 20 en la PC, y desde un punto casi todos los demás quedaban más lejos («los
+     * puntos con números no funcionan», Iván, 30/11). Y tiene TOLERANCIA: no hace falta acertarle al disco (14 cm de radio: a
+     * 10 m mide grado y medio, y con la mano no se le emboca); gana la marca que queda más cerca de la dirección del rayo,
+     * hasta `tolerancia` radianes. Con tolerancia 0, hay que tocarla.
+     */
+    marcaApuntada(raycaster, {alcance = 80, tolerancia = 0.03} = {}) {
+      const o = raycaster.ray.origin;
+      const d = raycaster.ray.direction;
+      let mejor = null;
+      const probar = (i, c, radio) => {
+        const t = (c.x - o.x) * d.x + (c.y - o.y) * d.y + (c.z - o.z) * d.z; // hasta dónde hay que ir por el rayo para pasarle al lado
+        if (t < 0.3 || t > alcance) return;
+        const aparte = Math.hypot(o.x + d.x * t - c.x, o.y + d.y * t - c.y, o.z + d.z * t - c.z);
+        if (aparte > Math.max(radio, Math.min(t * tolerancia, 0.35))) return; // (de lejos, a lo sumo 35 cm al costado de la marca)
+        if (!mejor || aparte / t < mejor.error) mejor = {i, distancia: t, error: aparte / t};
+      };
+      P.forEach((p, i) => {
+        if (!discosOcultos) probar(i, p.marcaM, RADIO_MARCA);
+        probar(i, p.pieM, RADIO_PISO * 0.7); // (mirada de costado, la del piso se ve aplastada)
+      });
+      return mejor;
+    },
+    /** el punto cuya marca señala el rayo, o −1 (ver marcaApuntada) */
+    marcaTocada(raycaster, opciones) {
+      const m = this.marcaApuntada(raycaster, opciones);
+      return m ? m.i : -1;
     },
     /** hover: el botón bajo el rayo; abierto: lo que está abierto delante del alumno (la clave de una pieza, o el resumen): la
-     * tarjeta y los discos se esconden mientras tanto; avance(i) → {texto, hecha, empezada}: cómo va la lección del punto i */
-    actualizar(camara, tiempo, {hover = null, abierto = null, avance = null} = {}) {
+     * tarjeta y los discos se esconden mientras tanto; avance(i) → {texto, hecha, empezada}: cómo va la lección del punto i;
+     * apuntada: el punto cuya marca señala el rayo o el mouse (−1 = ninguna): su disco y su marca del piso se agrandan */
+    actualizar(camara, tiempo, {hover = null, abierto = null, avance = null, apuntada = -1} = {}) {
+      discosOcultos = !!abierto;
+      if (apuntada !== apuntadaAntes) {
+        if (apuntadaAntes >= 0) ponerPiso(apuntadaAntes, 1);
+        if (apuntada >= 0) ponerPiso(apuntada, 1.3);
+        apuntadaAntes = apuntada;
+      }
       camara.getWorldPosition(cam);
       // los discos miran a la cámara (se recalculan sus cuatro vértices); el del punto activo late
       camara.matrixWorld.extractBasis(der, ac, rc);
@@ -374,7 +411,7 @@ export function crearFamiliarizacion({avion, leyenda}) {
       P.forEach((p, i) => {
         // (con una pieza abierta los discos se esconden, como la tarjeta: el de su punto quedaba encendido detrás de la pieza, y
         // los de los puntos vecinos se veían a través de ella: un «8» dentro del agua de la tolva)
-        const r = abierto ? 0 : RADIO_MARCA * (i === activo ? 1.15 + 0.12 * Math.sin(tiempo * 5) : 1);
+        const r = abierto ? 0 : RADIO_MARCA * (i === activo ? 1.15 + 0.12 * Math.sin(tiempo * 5) : 1) * (i === apuntada ? 1.45 : 1);
         rc.copy(der).multiplyScalar(r);
         ac.copy(arr).multiplyScalar(r);
         const c = p.marcaM;
