@@ -62,6 +62,10 @@ Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda 
     grip (la mano sobre la pieza), caminar hasta el motor a tamaño real (detrás de la mesa) y soltarla en su lugar. Mirar: si
     las piezas chicas se agarran, si se llega cómodo al lugar (algunas van arriba o abajo del motor), si el lugar que titila se
     ve, y cuánto se tarda con las seis (las tres estrellas están puestas en 75 s: es un cálculo, no una medida).
+  - **ARMAR EL MOTOR:** el motor queda en penumbra, a tamaño real y cortado al medio. Apuntar con el rayo a la sección que
+    pide el marcador y apretar el gatillo: se enciende. Mirar: si a 3 m se le emboca con el rayo a cada sección (las turbinas
+    son chicas), si se distingue lo encendido de lo que está en penumbra, y cuánto se tarda (tres estrellas: 18 s las seis).
+    Al terminar, el motor arranca solo.
   - Las marcas quedan guardadas en el casco. El botón verde, al terminar, larga otra corrida.
 - **La dinámica nueva (16/11), que es lo que más depende del casco:**
   - *El recorrido del avión:* atril → EMPEZAR EL CURSO → los nueve puntos. ¿Se leen los discos y las tarjetas? ¿Los saltos de
@@ -130,6 +134,6 @@ Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda 
 Todo lo de arriba que dice «grip», «gatillo», «joystick», «B o Y», «sacarse el casco» y la fluidez real: en la PC se probó con los
 mandos simulados por código (`__taller.probarMandos()`, 31 pruebas), el piloto de prueba (`__taller.probarPiloto()`, 15) y el
 recorrido del avión (`__taller.probarRecorrido()`, 133, con rayos desde el ojo a cada tarjeta y al panel de cada lección) y el
-curso (`__taller.probarCurso()`, 9) y los desafíos (`__taller.probarDesafios()`, 21), pero eso no reemplaza ponerse el casco.
+curso (`__taller.probarCurso()`, 9) y los desafíos (`__taller.probarDesafios()`, 24), pero eso no reemplaza ponerse el casco.
 De los desafíos, en particular: la vibración de los mandos no existe en la PC, y los tiempos de las estrellas se pensaron con el
 mouse (el arranque) o se calcularon (la reparación caminando): hay que ajustarlos después de jugarlos en el casco.

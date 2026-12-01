@@ -1370,7 +1370,7 @@ tercera es de fondo y queda abierta.
 - **«El juego no me vuela la cabeza» / «no me termina de convencer».** No es un error: es el aspecto y la sensación. Queda
   para conversarlo con él antes de escribir un plan (qué le falta: cómo se ve, cómo se siente, qué pasa).
 
-## 18. Los DESAFÍOS: se aprende haciendo (pedido de Iván del 30/11; v=20261130b, commits `1213a3b` y `509cb55`, sin publicar)
+## 18. Los DESAFÍOS: se aprende haciendo (pedido de Iván del 30/11; v=20261130b, commits `1213a3b`, `509cb55` y `6d21e5a`, sin publicar)
 Iván, después de usar el taller publicado (30/11): **«le falta un motivo para seguir jugando; no es una exposición, es una
 inmersión y se aprende haciendo, con desafíos, con resolución de tareas y tiempos de respuesta. No hay más desafíos que mover
 unas palancas»**. Se le propusieron cuatro desafíos y contestó: «ve trabajando uno a uno, armate un plan de 3 hs de trabajo y
@@ -1389,8 +1389,9 @@ del atril pasa a ser DESAFÍOS y el del curso queda al lado.
 | 2 | Desafío 1, EL ARRANQUE, enganchado al taller: botón verde, marcador, sonidos, la vista de la PC | hecho · commit `1213a3b`, 21:35 |
 | 3 | Pruebas por consola y el camino entero con clics de verdad | hecho · 16 pruebas; después, 21 |
 | 4 | Desafío 2, LA REPARACIÓN: las piezas del banco, a su lugar | hecho · commit `509cb55`, 21:55 |
-| 5 | Documentos, lámina (`capturas_taller/taller_30_11_desafios.jpg`) | hecho |
-| 6 | Desafíos 3 y 4 | ver «Lo que sigue» |
+| 5 | Documentos, lámina (`capturas_taller/taller_30_11_desafios.jpg`) | hecho · commit `756b72c` |
+| 6 | Desafío 3, ARMAR EL MOTOR: encenderlo sección por sección | hecho · commit `6d21e5a`, 22:10 |
+| 7 | Desafío 4, ALISTAR EL AVIÓN | no se hizo: ver «Lo que sigue» |
 
 **Desafío 1 · EL ARRANQUE** («arrancá la turbina a mano, sin pasarte de temperatura»). El motor llega parado y las palancas,
 desordenadas. Cuenta de 3 s y corre el reloj. El alumno deja la POTENCIA atrás y la CONDICIÓN en corte, engancha el arrancador
@@ -1416,12 +1417,27 @@ un error, el lugar correcto se enciende 3 s y la pieza vuelve al banco.
 - **No hay diagnóstico por síntoma** («el motor llega con tal síntoma: cambiá tal pieza»), que era la idea original: eso es
   mantenimiento y necesita a quien valide (decisión 3b). Las consignas son el nombre de la pieza o su función.
 
+**Desafío 3 · ARMAR EL MOTOR** («encendelo sección por sección, en el orden en que lo recorre el aire»). El motor queda a
+tamaño real, cortado al medio y EN PENUMBRA. El alumno señala una sección (el rayo y el gatillo; en la PC, un clic) y, si es la
+que va, se enciende y queda encendida. Con todas encendidas, el motor arranca solo: es el premio.
+- Nivel 1, CON NOMBRE: el marcador nombra las seis del camino del aire, en orden (admisión, compresor, cámara de combustión,
+  turbina del compresor, turbina libre, escape).
+- Nivel 2, ¿QUÉ SIGUE?: el marcador no nombra nada («¿por dónde entra el aire?», «¿adónde va después?»): hay que saber el camino.
+- Nivel 3, POR LO QUE HACE: las siete (se suma la caja reductora), en cualquier orden, por su función («acá se quema el
+  combustible»).
+- Señalar una sección que no va es un error y el marcador dice cuál era («ESO ES: COMPRESOR»). Como el holograma es transparente,
+  vale cualquier sección que el rayo cruce del lado que se ve: no hay que embocarle a la de adelante.
+- No es «armar» moviendo piezas (el holograma está hecho de ocho cuerpos que giran, no de secciones sueltas): es encenderlo
+  en orden. Armarlo de verdad, con las secciones en el piso, queda como idea.
+
 **Cómo está hecho.**
 - `taller/desafios.js`: el CONTENIDO (`DESAFIOS`: títulos, niveles, lo que hay que saber, los mandos; `PIEZAS_BANCO`: nombre y
-  función de cada pieza), la LÓGICA de una corrida sin three.js (`crearArranque`, `crearReparacion`: lo que pasa, las estrellas,
-  el detalle del resultado), las marcas guardadas en el aparato (`localStorage` `aurav_taller_desafios`) y la PLACA (lista de
+  función de cada pieza; `SECCIONES_MOTOR`: nombre y función de cada sección), la LÓGICA de una corrida sin three.js
+  (`crearArranque`, `crearReparacion`, `crearArmado`: lo que pasa, las estrellas, el detalle del resultado), las marcas guardadas en el aparato (`localStorage` `aurav_taller_desafios`) y la PLACA (lista de
   desafíos → niveles → instrucciones → cuenta → tarea → resultado).
 - `taller/motor.js`: cuatro entradas optativas (`crank`, `ngCrank`, `calor`, `pico`); sin ellas da lo de siempre.
+- `taller/holograma.js`: `mascara(v)`, las estaciones que van encendidas (la suma de 2^n; las demás quedan como un fantasma; −1 =
+  todas, lo de siempre).
 - `taller/main.js`, bloque «los DESAFÍOS»: la placa va en el pie de las estaciones mientras está abierta; el cartel de arriba
   del motor hace de MARCADOR (reloj, lo que sigue, el aviso en rojo, cómo salió con sus estrellas), y en LA REPARACIÓN hay otro
   detrás del banco; sonidos (cuenta, «ya», paso cumplido, error, ITT en ámbar, final); vibración de los mandos; el botón verde
@@ -1433,12 +1449,13 @@ un error, el lugar correcto se enciende 3 s y la pieza vuelve al banco.
 - Teclas nuevas: J abre o cierra los desafíos; en la corrida del arranque, C va de corte a ralentí bajo y vuelve (cortar el
   combustible es un solo toque), Enter es el botón verde.
 
-**Pruebas.** `__taller.probarDesafios()`, 21: el botón del atril, la placa a la vista (rayos desde el ojo), los niveles cerrados,
+**Pruebas.** `__taller.probarDesafios()`, 24 (las tres últimas, de armar el motor: la penumbra, la sección acertada y la
+equivocada, saltearse una, las siete por su función, ABANDONAR): el botón del atril, la placa a la vista (rayos desde el ojo), los niveles cerrados,
 la cuenta, el botón verde con las palancas fuera de lugar, un arranque a mano con el gatillo simulado, las marcas guardadas, el
 combustible antes de tiempo, la batería agotada, las dos sorpresas con su tiempo de respuesta, cortar uno bueno, lo que queda
 bloqueado, ABANDONAR, irse de la mesa; y de la reparación: las seis piezas con las manos del casco simuladas, la pieza y el
 lugar equivocados, los niveles sin ayuda, ABANDONAR con una pieza en la mano, y la PC con el clic. Con las otras (recorrido 133,
-mandos 31, piloto 15, curso 9) son 209. El camino entero se recorrió con clics de verdad del mouse en los dos desafíos.
+mandos 31, piloto 15, curso 9) son 212. El camino entero se recorrió con clics de verdad del mouse en los tres desafíos.
 Presupuesto: 39 llamadas y 55 mil triángulos en la peor vista nueva (el motor a tamaño real con las piezas).
 **No correr todas las pruebas en una sola llamada desde la consola del panel:** pasados unos 30 s la herramienta corta la
 ejecución por la mitad y el estado de la prueba queda guardado como si fuera el avance del alumno.
@@ -1453,10 +1470,13 @@ el casco (75 s) son un cálculo (caminar con cada pieza a 1,5 m/s), no una medid
 Las funciones de las seis piezas salen de conocimiento general. Todo espera a quien valide los contenidos (§16.5).
 
 **Lo que sigue.**
-- Desafío 3, ARMAR EL MOTOR («montalo en el orden en que lo recorre el aire») y desafío 4, ALISTAR EL AVIÓN («encontrá lo que
-  está mal antes de que salga»). El 4 es una recorrida previa al vuelo: necesita la lista real de la empresa antes de hacerlo.
+- Desafío 4, ALISTAR EL AVIÓN («encontrá lo que está mal antes de que salga»). Es una recorrida previa al vuelo alrededor del
+  AT-802: para hacerlo hace falta la lista real de la empresa (qué se mira y qué puede estar mal). Queda en la placa como
+  PRÓXIMAMENTE hasta tenerla.
+- Ajustar con Iván los tiempos de las tres estrellas (sobre todo en el casco) y lo que le falte de sensación.
 - Ideas para darle más juego: una tabla de marcas a la vista en el hangar, un aro que señale el mando que sigue en el nivel 1,
-  el diagnóstico por síntoma cuando haya quien lo valide, y que el aula virtual reciba las marcas.
+  armar el motor de verdad (las secciones sueltas en el piso), el diagnóstico por síntoma cuando haya quien lo valide, y que el
+  aula virtual reciba las marcas.
 
 ## Fuera de alcance (por ahora)
 El motor real (hace falta el manual), constancia y envío al aula virtual, celular y modo cámara, manos animadas, el AT-802 con el
