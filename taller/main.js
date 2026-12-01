@@ -16,7 +16,7 @@ import {buildEngine, STATIONS as CONJUNTOS} from './engine.js?v=20261122d';
 import {sumarAgregados, PARTS_AGREGADAS, LUGAR_PIEZA} from './agregados.js?v=20261122d';
 import {initState, step, readout, FAULTS, GAUGES, CL_NAMES, FEATHER} from './motor.js?v=20261130b';
 import {STATIONS, LEGEND, QUIZ, ORDER} from './content.js?v=20261122d';
-import {crearHolograma, crearProyector, envolverMotor} from './holograma.js?v=20261122d';
+import {crearHolograma, crearProyector, envolverMotor} from './holograma.js?v=20261130b';
 import {crearPanel, crearPanelMotor, crearPanelEstaciones, crearPanelPreguntas, crearCartel, crearPlacaCuadrante, crearPanelAtril, crearPanelMecanico} from './paneles.js?v=20261130b';
 import {INSPECCION, TAREAS, AVISO_MECANICO} from './mecanico.js?v=20261122d';
 import {crearFamiliarizacion, PUNTOS as PUNTOS_AVION} from './familiarizacion.js?v=20261130b';
@@ -26,7 +26,7 @@ import {avanceDeLeccion, textoAvance, crearPanelResumen, leerCurso, guardarCurso
 import {crearPanelLeccion, crearRotulosPartes, crearRepaso} from './leccion.js?v=20261130b';
 import {crearLlamadas} from './llamadas.js?v=20261122d';
 import {DURATION, FAULT_T, RESET_T, inpAt, stationAt, poseHolograma, POSE_BASE} from './recorrido.js?v=20261122d';
-import {DESAFIOS, LIMITES, PIEZAS_BANCO, crearArranque, crearReparacion, azarDe, crearPanelDesafios, leerDesafios, guardarDesafios, borrarDesafios, anotarResultado, nivelAbierto, estrellasTotales, estrellasPosibles} from './desafios.js?v=20261130b';
+import {DESAFIOS, LIMITES, PIEZAS_BANCO, SECCIONES_MOTOR, crearArranque, crearReparacion, crearArmado, azarDe, crearPanelDesafios, leerDesafios, guardarDesafios, borrarDesafios, anotarResultado, nivelAbierto, estrellasTotales, estrellasPosibles} from './desafios.js?v=20261130b';
 
 export const VERSION = '20261130b';
 const PARAM = new URLSearchParams(location.search);
@@ -1062,7 +1062,8 @@ function cerrarPreguntas() {
 // ahí el alumno mueve la cabeza).
 //  - EL ARRANQUE: el botón verde engancha o corta el arrancador y nada más; el combustible lo mete el alumno con la CONDICIÓN.
 //  - LA REPARACIÓN: las seis piezas del banco, una por una, a su lugar en el motor a tamaño real (lo de «ubicar» de la T8).
-const desafio = {pantalla: 'cerrado', des: DESAFIOS[0], nivel: 0, corrida: null, cuenta: 3, tCuenta: 0, resultado: null, record: false, tFin: -9, tVerde: -9, hechos: 0, tAmbar: -9, aviso: null, tPintado: -9};
+//  - ARMAR EL MOTOR: el motor en penumbra; cada sección se enciende al señalarla, en el orden en que la recorre el aire.
+const desafio = {pantalla: 'cerrado', des: DESAFIOS[0], nivel: 0, corrida: null, cuenta: 3, tCuenta: 0, resultado: null, record: false, tFin: -9, tVerde: -9, hechos: 0, tAmbar: -9, aviso: null, tPintado: -9, tMirar: 0};
 let marcasDesafios = leerDesafios();
 let claveDesafios = undefined; // las pruebas usan otra clave: no tocan las marcas del alumno
 let azarDesafio = Math.random; // las pruebas ponen uno que se repite, o las condiciones a mano (forzarDesafio)
@@ -1112,6 +1113,8 @@ function vistaA(p, alto) {
 const vistaPlaca = () => vistaA(panelDesafios.malla.position, 0.97);
 const vistaBanco = () => (banco ? vistaA(tmp2.set((banco.caja[0] + banco.caja[1]) / 2, 1.12, (banco.caja[2] + banco.caja[3]) / 2), 1.5) : null);
 const vistaMotor = () => vistaA(tmp2.copy(PRES().centro).setY(PRES().centro.y - 0.3), 1.4); // el motor arriba y la pieza «en la mano» abajo; el marcador queda fuera (lo repite el HUD)
+/** el motor a tamaño real con su marcador arriba, entero (para señalar sus secciones) */
+const vistaMotorYMarcador = () => vistaA(tmp2.copy(PRES().centro).setY(PRES().centro.y + 0.2), 1.75);
 /** la vista de juego del arranque: que entre ENTERO el panel de instrumentos (su borde derecho queda a 66° del frente) con el
  * cuadrante abajo; en una ventana ancha entran también el motor y el marcador; en una angosta, lo del marcador lo repite el HUD */
 function vistaJuego() {
@@ -1163,6 +1166,7 @@ const nuevaCorrida = () => {
   const nivel = desafio.des.niveles[desafio.nivel].id;
   // LA REPARACIÓN se mide distinto en el casco (hay que caminar con cada pieza del banco al motor) que con el mouse
   if (desafio.des.id === 'reparacion') return crearReparacion(nivel, azarDesafio, {ideal: renderer.xr.isPresenting ? 75 : 30});
+  if (desafio.des.id === 'armado') return crearArmado(nivel, azarDesafio, {ideal: nivel === 'funcion' ? 28 : 18});
   return crearArranque(nivel, azarDesafio, forzarDesafio);
 };
 function elegirNivel(i) {
@@ -1195,6 +1199,48 @@ function prepararBanco(corrida) {
 function soltarBanco() {
   ubicar.sinAyuda = false;
   devolverPieza();
+}
+// ARMAR EL MOTOR: qué secciones del motor cruza un rayo, la de adelante primero. El holograma es transparente y está cortado al
+// medio: valen todas las que el rayo cruza del lado que se ve (lo cortado no se dibuja, así que no cuenta)
+const mInvRaiz = new THREE.Matrix4();
+const vEnRaiz = new THREE.Vector3();
+function estacionesApuntadas(r) {
+  const secciones = [];
+  if (!holo) return secciones;
+  eng.root.updateWorldMatrix(true, false);
+  mInvRaiz.copy(eng.root.matrixWorld).invert();
+  const porArriba = estacion === 7; // el corte del escape es por arriba (como en avanzar)
+  for (const h of r.intersectObjects(holo.cuerpos.map((c) => c.malla), false)) {
+    if (corte) {
+      vEnRaiz.copy(h.point).applyMatrix4(mInvRaiz);
+      if ((porArriba ? vEnRaiz.y : vEnRaiz.x) > 0) continue; // del lado cortado
+    }
+    const rango = h.object.userData.rangos?.find((x) => h.faceIndex >= x.desde && h.faceIndex < x.hasta);
+    const n = rango ? rango.malla.userData.tag : 0;
+    if (n >= 1 && n <= 7 && !secciones.includes(n)) secciones.push(n);
+  }
+  return secciones;
+}
+/** el alumno señaló algo con el rayo o con el mouse: si está armando el motor, cuenta. Devuelve true si el desafío se hizo cargo */
+function senalarDesafio(r) {
+  const c = desafio.corrida;
+  if (!c || c.tipo !== 'armado' || desafio.pantalla !== 'corriendo') return false;
+  const q = c.senalar(estacionesApuntadas(r));
+  if (q === 'nada') return false;
+  if (q === 'acierto') {
+    SONIDO.acierto();
+    vibrar(0.5, 80);
+  } else {
+    SONIDO_DESAFIO.error();
+    vibrar(0.8, 150);
+  }
+  return true;
+}
+/** las secciones que van encendidas, como máscara para el holograma (−1 = todas, lo normal) */
+function mascaraDesafio() {
+  const c = desafio.corrida;
+  if (!c || c.tipo !== 'armado' || !enDesafio()) return -1;
+  return c.encendidas.reduce((suma, n) => suma + 2 ** n, 0);
 }
 /** ¿se puede tomar esa pieza del banco? En LA REPARACIÓN, sólo la que pide el marcador: otra es un error y se queda en su bandeja */
 function piezaPermitida(clave) {
@@ -1230,11 +1276,16 @@ function empezarDesafio() {
   // el arranque: las palancas llegan desordenadas; la reparación: el motor queda parado
   Object.assign(inp, c.tipo === 'arranque' ? c.palancas : {pla: 0, cl: 0}, {fault: 'none', start: false});
   if (c.tipo === 'reparacion') prepararBanco(c);
+  if (c.tipo === 'armado') {
+    // el motor a tamaño real, cortado al medio (se ve por dentro) y en penumbra
+    ponerPresentacion('real');
+    corte = true;
+  }
   autoCL = false;
   camino.enCurso = false;
   Object.assign(desafio, {pantalla: 'cuenta', cuenta: 3, tCuenta: 0, resultado: null, record: false, hechos: 0, aviso: null});
   SONIDO_DESAFIO.cuenta();
-  mirarPC(c.tipo === 'arranque' ? vistaJuego() : vistaBanco());
+  mirarPC(c.tipo === 'arranque' ? vistaJuego() : c.tipo === 'reparacion' ? vistaBanco() : vistaMotorYMarcador());
 }
 /** el motor deja de ser del desafío: sin falla, sin las condiciones del día; parar = además se corta (queda parado) */
 function soltarMotorDesafio(parar) {
@@ -1251,7 +1302,8 @@ function terminarDesafio(r) {
   if (d.corrida.tipo === 'arranque') {
     soltarMotorDesafio(r.tipo !== 'ralenti'); // con el arranque logrado el motor queda en ralentí; si no, se para
     if (r.tipo === 'ralenti') camino.arranco = true; // un arranque a mano vale por el «arranque normal» del curso
-  } else soltarBanco();
+  } else if (d.corrida.tipo === 'reparacion') soltarBanco();
+  else if (r.tipo === 'armado') arrancar(); // con todas las secciones encendidas, el motor arranca (solo: es el premio)
   d.resultado = r;
   d.tFin = reloj;
   d.record = anotarResultado(marcasDesafios, d.des.id, d.des.niveles[d.nivel].id, r).record;
@@ -1260,7 +1312,9 @@ function terminarDesafio(r) {
   if (r.estrellas) SONIDO_DESAFIO.bien(r.estrellas);
   else SONIDO_DESAFIO.mal();
   vibrar(r.estrellas ? 0.5 : 1, r.estrellas ? 120 : 350);
-  mirarPC(vistaPlaca());
+  // la mirada de la PC vuelve a la placa; después de armar el motor, recién a los 3 s: primero se lo ve arrancar
+  if (r.tipo === 'armado') d.tMirar = reloj + 3;
+  else mirarPC(vistaPlaca());
 }
 /** deja la corrida a medias: vuelve a las instrucciones; no cuenta como intento */
 function abandonarDesafio() {
@@ -1268,7 +1322,7 @@ function abandonarDesafio() {
   const c = desafio.corrida;
   c.abandonar();
   if (c.tipo === 'arranque') soltarMotorDesafio(true);
-  else soltarBanco();
+  else if (c.tipo === 'reparacion') soltarBanco();
   desafio.corrida = nuevaCorrida();
   desafio.pantalla = 'instrucciones';
   mirarPC(vistaPlaca());
@@ -1283,7 +1337,7 @@ function avisoDesafio() {
   const d = desafio;
   if (d.aviso && reloj < d.aviso.hasta) return d.aviso.texto;
   const a = d.corrida && d.corrida.estado.aviso;
-  return a && d.corrida.estado.t - a.t < 3.5 ? a.texto : null;
+  return a && d.corrida.estado.t - a.t < (d.corrida.tipo === 'arranque' ? 3.5 : 2) ? a.texto : null; // (más corto donde se juega rápido)
 }
 /** los botones de la mesa (y las teclas Enter y R). Con un desafío abierto, el verde es del desafío */
 function apretarBoton(id) {
@@ -1352,6 +1406,9 @@ function pasoDesafio(dt) {
   } else if (d.pantalla === 'corriendo') {
     const fin = d.corrida.paso(dt);
     if (fin) terminarDesafio(fin);
+  } else if (d.tMirar && reloj >= d.tMirar) {
+    d.tMirar = 0;
+    if (d.pantalla === 'resultado') mirarPC(vistaPlaca());
   }
 }
 /** lo que pinta la placa de los desafíos */
@@ -1385,7 +1442,7 @@ function cartelDesafio() {
   if (d.pantalla === 'cuenta') return {titulo, texto: d.des.cuenta[0], reloj: String(d.cuenta)};
   if (d.pantalla === 'corriendo') {
     const aviso = avisoDesafio();
-    if (c.tipo === 'reparacion') {
+    if (c.tipo !== 'arranque') {
       const e = c.estado;
       const bien = e.bien && e.t - e.bien.t < 1.3 ? e.bien.texto : null;
       return {titulo, texto: aviso || bien || c.consigna(), reloj: comaD(e.t), color: aviso ? 'rojo' : bien ? 'verde' : null};
@@ -1412,6 +1469,7 @@ function hudDesafio() {
   const color = mc.color === 'rojo' ? '#ff8f9b' : mc.color === 'ambar' ? '#ffcf4a' : mc.color === 'verde' ? '#7fe0a3' : '#c8e63a';
   const marcador = `<b>${d.des.titulo} · NIVEL ${d.nivel + 1} · ${n.titulo}</b><br><span style="font-size:30px;font-weight:bold;color:#fff">${mc.reloj}${d.pantalla === 'corriendo' ? ' s' : ''}</span> &nbsp;<span style="font-size:16px;font-weight:bold;color:${color}">${mc.texto}</span>`;
   if (d.corrida.tipo === 'reparacion') return marcador + (verAyuda && d.pantalla === 'cuenta' ? '<div id="ayuda">Clic en la pieza, en el banco; después, clic en su lugar, en el motor. La vista va sola de uno a otro (también se puede caminar: WASD).</div>' : '');
+  if (d.corrida.tipo === 'armado') return marcador + (verAyuda && d.pantalla === 'cuenta' ? '<div id="ayuda">Clic sobre cada sección, en el motor. Está cortado al medio: se ve por dentro.</div>' : '');
   const r = readout(s);
   return (
     `${marcador}<br>` +
@@ -1700,7 +1758,9 @@ renderer.domElement.addEventListener('pointermove', (e) => {
 const soltar = (e) => {
   if (arrastre && !palancaMouse && e && Math.hypot(e.clientX - arrastre.x0, e.clientY - arrastre.y0) < 5) {
     if (arrastre.a && arrastre.a.id) accionar(arrastre.a);
-    else if (!tocarMarca(rayoDesdeMouse(e), !!arrastre.a)) intentarIdentificar(rayoDesdeMouse(e));
+    else if (senalarDesafio(rayoDesdeMouse(e))) {
+      /* armando el motor: el clic señaló una sección */
+    } else if (!tocarMarca(rayoDesdeMouse(e), !!arrastre.a)) intentarIdentificar(rayoDesdeMouse(e));
   }
   arrastre = null;
   palancaMouse = null;
@@ -2967,7 +3027,9 @@ const manos = [0, 1].map((i) => {
     if (panelVR.visible) return panelVR.gatillo(c);
     const a = apuntado(rayoDesdeControl(c));
     if (a && a.id) accionar(a);
-    else if (!tocarMarca(rayoDesdeControl(c), !!a)) intentarIdentificar(rayoDesdeControl(c)); // el modo mecánico: el gatillo sobre el holograma responde «señalá…»
+    else if (senalarDesafio(rayoDesdeControl(c))) {
+      /* armando el motor: el gatillo señaló una sección */
+    } else if (!tocarMarca(rayoDesdeControl(c), !!a)) intentarIdentificar(rayoDesdeControl(c)); // el modo mecánico: el gatillo sobre el holograma responde «señalá…»
   });
   c.addEventListener('squeezestart', () => Object.assign(c.userData, {grip: true, gripNuevo: true}));
   c.addEventListener('squeezeend', () => (c.userData.grip = false));
@@ -4864,6 +4926,7 @@ function probarDesafios() {
     desafio: {...desafio},
     presentacion,
     poseManual,
+    corte,
     ubicar: {aciertos: ubicar.aciertos, errores: ubicar.errores, puestas: {...ubicar.puestas}},
     mouse: ultimoMouse,
   };
@@ -4970,12 +5033,12 @@ function probarDesafios() {
     ok('la placa se ve entera desde el lugar del alumno (rayos desde el ojo, con la cabeza corrida, a las esquinas, al centro y a cada botón)', tapados.length === 0, tapados);
   }
 
-  // 3) la lista: los dos desafíos que hay (los otros dos, próximamente); en el arranque, de entrada sólo el nivel 1
+  // 3) la lista: los tres desafíos que hay (el cuarto, próximamente); en el arranque, de entrada sólo el nivel 1
   const deLista = botonesPlaca();
   gatillo(panelDesafios, 'des_d_0');
   correr(0.25);
   const deNiveles = botonesPlaca();
-  ok('la lista ofrece EL ARRANQUE y LA REPARACIÓN (los otros dos, próximamente); al abrir el arranque, de entrada sólo está el nivel 1', deLista.includes('des_d_0') && deLista.includes('des_d_1') && !deLista.includes('des_d_2') && !deLista.includes('des_d_3') && deLista.includes('des_salir') && desafio.pantalla === 'niveles' && deNiveles.includes('des_n_0') && !deNiveles.includes('des_n_1') && !deNiveles.includes('des_n_2') && deNiveles.includes('des_lista'), {lista: deLista, niveles: deNiveles});
+  ok('la lista ofrece EL ARRANQUE, LA REPARACIÓN y ARMAR EL MOTOR (el cuarto, próximamente); al abrir el arranque, de entrada sólo está el nivel 1', deLista.includes('des_d_0') && deLista.includes('des_d_1') && deLista.includes('des_d_2') && !deLista.includes('des_d_3') && deLista.includes('des_salir') && desafio.pantalla === 'niveles' && deNiveles.includes('des_n_0') && !deNiveles.includes('des_n_1') && !deNiveles.includes('des_n_2') && deNiveles.includes('des_lista'), {lista: deLista, niveles: deNiveles});
 
   // 4) nivel 1: las instrucciones, EMPEZAR y la cuenta
   gatillo(panelDesafios, 'des_n_0');
@@ -5244,6 +5307,86 @@ function probarDesafios() {
     }
   }
 
+  // ---------------------------------------------------------------- ARMAR EL MOTOR
+  if (holo) {
+    const rayoA = (punto) => {
+      const o = camara.getWorldPosition(new THREE.Vector3());
+      const r = new THREE.Raycaster(o, punto.clone().sub(o).normalize());
+      r.far = 20;
+      return r;
+    };
+    /** un punto de la sección n (uno de los que llevan sus rótulos) que, señalado desde el ojo, da esa sección y no la que va primero */
+    const blancoDe = (n, sinEsta = 0) => {
+      for (const [clave] of STATIONS.find((x) => x.n === n).calls) {
+        const p = eng.PARTS[clave] || PARTS_AGREGADAS[clave];
+        if (!p) continue;
+        const w = eng.root.localToWorld(new THREE.Vector3(...p));
+        const vistas = estacionesApuntadas(rayoA(w));
+        if (vistas.includes(n) && !vistas.includes(sinEsta)) return w;
+      }
+      return null;
+    };
+    const empezarArmado = (nivel) => {
+      desafio.des = DESAFIOS[2];
+      desafio.nivel = nivel;
+      desafio.corrida = nuevaCorrida();
+      desafio.pantalla = 'instrucciones';
+      empezarDesafio();
+      correr(3.2, corriendo);
+      correr(2.5); // el motor termina de volar a su lugar a tamaño real
+      camPC();
+      jugador.updateMatrixWorld(true);
+    };
+
+    // 22) nivel 1: el motor en penumbra; señalar la sección que nombra el marcador la enciende; una que no va es un error
+    empezarArmado(0);
+    const ca1 = desafio.corrida;
+    const enPenumbra = holo.ajustes.uMascara.value === 0 && presentacion === 'real' && corte === true && !s.lit;
+    const marcadorA = cartelDesafio();
+    const blancos = Object.fromEntries([1, 2, 3, 4, 5, 6, 7].map((n) => [n, blancoDe(n)]));
+    const sinBlanco = Object.keys(blancos).filter((n) => !blancos[n]);
+    const fuera = senalarDesafio(rayoA(new THREE.Vector3(0, 9, 0))); // al techo: no cuenta
+    const otraSeccion = blancoDe(3, 1) || blancos[3];
+    const mal = otraSeccion ? senalarDesafio(rayoA(otraSeccion)) : false; // pide la admisión y se señala la cámara
+    const marcadorMal = cartelDesafio();
+    const pasosA = [];
+    if (!sinBlanco.length)
+      for (const n of [...ca1.orden]) {
+        pasosA.push(senalarDesafio(rayoA(blancos[n])) && ca1.encendidas.includes(n));
+        avanzar(1 / 60);
+      }
+    const mascaraFinal = holo.ajustes.uMascara.value;
+    avanzar(1 / 60);
+    const ra1 = desafio.resultado;
+    ok('ARMAR EL MOTOR, nivel 1: el motor queda a tamaño real, cortado y en penumbra; señalar la sección que nombra el marcador la enciende, señalar otra es un error (y dice cuál era), señalar afuera no cuenta; con las seis del camino del aire el motor arranca', enPenumbra && /ADMISIÓN/.test(marcadorA.texto) && !sinBlanco.length && !fuera && mal && ca1.estado.errores === 1 && marcadorMal.color === 'rojo' && /ESO ES/.test(marcadorMal.texto) && pasosA.length === 6 && pasosA.every(Boolean) && conResultado() && ra1.tipo === 'armado' && ra1.estrellas === 2 && (s.startOn || s.lit) && mascaraFinal === -1, {...resumir(ra1), orden: ca1.orden, sinBlanco, marcadorMal: marcadorMal.texto, pasos: pasosA});
+
+    // 23) nivel 2 (¿qué sigue?): el marcador no nombra la sección; el orden es el del aire
+    empezarArmado(1);
+    const ca2 = desafio.corrida;
+    const marcador2 = cartelDesafio();
+    const sinNombre = !Object.values(SECCIONES_MOTOR).some((x) => marcador2.texto.includes(x.nombre)) && /ENTRA EL AIRE/.test(marcador2.texto);
+    const salteada = blancoDe(2, 1) ? senalarDesafio(rayoA(blancoDe(2, 1))) && ca2.estado.i === 0 : false; // el compresor antes que la admisión: no
+    for (const n of [...ca2.orden]) {
+      senalarDesafio(rayoA(blancos[n]));
+      avanzar(1 / 60);
+    }
+    avanzar(1 / 60);
+    const ra2 = desafio.resultado;
+    ok('nivel 2 (¿qué sigue?): el marcador no nombra la sección; saltearse una es un error; en orden (admisión, compresor, cámara, las dos turbinas, escape) se completa', sinNombre && salteada && JSON.stringify(ca2.orden) === '[1,2,3,4,5,7]' && ra2 && ra2.tipo === 'armado' && ca2.estado.errores === 1, {...resumir(ra2), marcador: marcador2.texto});
+
+    // 24) nivel 3 (por lo que hace): las siete, en cualquier orden, por su función; ABANDONAR deja el motor entero a la vista
+    empezarArmado(2);
+    const ca3 = desafio.corrida;
+    const marcador3b = cartelDesafio();
+    const porFuncion = ca3.orden.length === 7 && marcador3b.texto.includes(SECCIONES_MOTOR[ca3.orden[0]].hace) && !marcador3b.texto.includes(SECCIONES_MOTOR[ca3.orden[0]].nombre);
+    senalarDesafio(rayoA(blancos[ca3.orden[0]]));
+    avanzar(1 / 60);
+    const unaEncendida = holo.ajustes.uMascara.value === 2 ** ca3.orden[0];
+    accionar({tipo: 'panel', id: 'des_abandonar'});
+    avanzar(1 / 60);
+    ok('nivel 3 (por lo que hace): son las siete secciones, por su función; la acertada queda encendida y las demás en penumbra; ABANDONAR devuelve el motor entero', porFuncion && unaEncendida && desafio.pantalla === 'instrucciones' && holo.ajustes.uMascara.value === -1, {orden: ca3.orden, marcador: marcador3b.texto});
+  }
+
   // dejar todo como estaba
   borrarDesafios(claveDesafios);
   claveDesafios = antes.clave;
@@ -5265,6 +5408,7 @@ function probarDesafios() {
   ultimoMouse = antes.mouse;
   presentacion = antes.presentacion;
   poseManual = antes.poseManual;
+  corte = antes.corte;
   Object.assign(desafio, antes.desafio);
   mostrarPlacaDesafios();
   s = {...antes.s};
@@ -5416,6 +5560,7 @@ function avanzar(dt) {
   eng.setCut(corte ? 'section' : 'solid', eje);
   if (holo) {
     holo.corte(corte, eje);
+    holo.mascara(mascaraDesafio()); // armando el motor: sólo las secciones ya acertadas van encendidas
     holo.update(s, ops, reloj);
   } else eng.update(s, ops);
   // el plano de corte de engine.js es del mundo: se lleva del marco del motor al mundo (el motor está girado y a escala de mesa)
@@ -5700,7 +5845,7 @@ window.__taller = {
   /** los mandos de VR simulados: grip en las palancas, gatillo en paneles, mesa y pausa, el holograma con una y dos manos */
   probarMandos,
   /** los DESAFÍOS (30/11): desafios(true|false) abre o cierra la placa; `desafio` dice cómo va; jugarDesafio(nivel, forzar, cual)
-   * larga una corrida del nivel 0, 1 o 2 del desafío `cual` (0 el arranque, 1 la reparación); en el arranque, con las condiciones a
+   * larga una corrida del nivel 0, 1 o 2 del desafío `cual` (0 el arranque, 1 la reparación, 2 armar el motor); en el arranque, con las condiciones a
    * mano si se quiere: {sorpresa: 'hot'|'hung'|'ninguna'}, {bateria: 'agotada', crank: 0.5, ngCrank: 10}, {dia: 'caluroso',
    * calor: 60}; probarDesafios() = la prueba de punta a punta */
   desafios: (v = true) => (v ? abrirDesafios() : cerrarDesafios()),

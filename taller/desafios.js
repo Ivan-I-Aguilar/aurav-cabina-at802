@@ -89,7 +89,46 @@ export const DESAFIOS = [
       },
     ],
   },
-  {id: 'armado', titulo: 'ARMAR EL MOTOR', bajada: 'Montalo en el orden en que lo recorre el aire.', proximamente: true},
+  {
+    id: 'armado',
+    titulo: 'ARMAR EL MOTOR',
+    bajada: 'Encendelo sección por sección, en el orden en que lo recorre el aire.',
+    cuenta: ['AL MOTOR', 'Está apagado y en penumbra: cada sección se enciende al señalarla.'],
+    mandosTitulo: 'SEÑALANDO',
+    mandos: {
+      pc: [
+        ['#35b6e8', 'SEÑALAR: clic sobre la sección, en el motor'],
+        ['#5b6570', 'El motor está cortado al medio: se ve por dentro'],
+        ['#d6182b', 'Señalar una sección que no va es un error'],
+      ],
+      vr: [
+        ['#35b6e8', 'SEÑALAR: el rayo sobre la sección, y el gatillo'],
+        ['#5b6570', 'El motor está cortado al medio: se ve por dentro'],
+        ['#d6182b', 'Señalar una sección que no va es un error'],
+      ],
+    },
+    tresEstrellas: 'TRES ESTRELLAS: rápido y sin señalar una sección que no va.',
+    niveles: [
+      {
+        id: 'nombre',
+        titulo: 'CON NOMBRE',
+        objetivo: 'El marcador nombra cada sección, en el orden en que la recorre el aire. Señalala en el motor.',
+        sabe: ['El aire entra por atrás y los gases salen por adelante.', 'Cada sección que acertás queda encendida.', 'Con las seis encendidas, el motor arranca.'],
+      },
+      {
+        id: 'memoria',
+        titulo: '¿QUÉ SIGUE?',
+        objetivo: 'Ahora el marcador no nombra nada: señalá vos, en orden, por dónde va el aire.',
+        sabe: ['Empieza por donde entra el aire.', 'Termina por donde salen los gases.', 'Son seis secciones.'],
+      },
+      {
+        id: 'funcion',
+        titulo: 'POR LO QUE HACE',
+        objetivo: 'El marcador dice lo que hace una sección, en cualquier orden. Señalala.',
+        sabe: ['Siete secciones: las seis del camino del aire y la caja reductora.', 'No hay orden: hay que saber qué hace cada una.', 'Hay dos turbinas: una mueve al compresor; la otra, a la hélice.'],
+      },
+    ],
+  },
   {id: 'alistar', titulo: 'ALISTAR EL AVIÓN', bajada: 'Encontrá lo que está mal antes de que salga.', proximamente: true},
 ];
 
@@ -352,7 +391,10 @@ export function crearReparacion(nivelId, azar = Math.random, {ideal = 60, piezas
     },
     tomar(clave) {
       if (e.fin) return false;
-      if (clave === orden[e.i]) return true;
+      if (clave === orden[e.i]) {
+        e.aviso = null; // (lo que importa ahora es dónde va)
+        return true;
+      }
       e.errores++;
       e.otras++;
       e.aviso = {t: e.t, texto: `ESA ES: ${PIEZAS_BANCO[clave] ? PIEZAS_BANCO[clave].nombre : clave}`};
@@ -362,6 +404,7 @@ export function crearReparacion(nivelId, azar = Math.random, {ideal = 60, piezas
       if (e.fin || clave !== orden[e.i]) return;
       if (resultado === 'acierto') {
         e.tiempos.push(e.t);
+        e.aviso = null;
         e.bien = {t: e.t, texto: `✓ ${PIEZAS_BANCO[clave].nombre}`};
         e.i++;
         if (e.i >= orden.length) terminar('reparado');
@@ -382,6 +425,109 @@ export function crearReparacion(nivelId, azar = Math.random, {ideal = 60, piezas
     /** las seis piezas en el orden de esta corrida, para la placa (en el nivel 3, lo que hace cada una hasta que se la monta) */
     pasos() {
       return orden.map((k, j) => ({texto: j < e.i || !porFuncion ? PIEZAS_BANCO[k].nombre : PIEZAS_BANCO[k].hace, hecho: j < e.i}));
+    },
+  };
+}
+
+// ------------------------------------------------------------------ armar el motor: encenderlo sección por sección
+/** las secciones del motor (las estaciones 1 a 7 de content.js): su nombre y lo que hace cada una [AGREGADO · VERIFICAR] */
+export const SECCIONES_MOTOR = {
+  1: {nombre: 'ADMISIÓN', hace: 'POR ACÁ ENTRA EL AIRE AL MOTOR'},
+  2: {nombre: 'COMPRESOR', hace: 'APRIETA EL AIRE, ETAPA POR ETAPA'},
+  3: {nombre: 'CÁMARA DE COMBUSTIÓN', hace: 'ACÁ SE QUEMA EL COMBUSTIBLE'},
+  4: {nombre: 'TURBINA DEL COMPRESOR', hace: 'LOS GASES LA MUEVEN, Y ELLA AL COMPRESOR'},
+  5: {nombre: 'TURBINA LIBRE', hace: 'MUEVE A LA HÉLICE; AL COMPRESOR LA UNE SÓLO EL GAS'},
+  6: {nombre: 'CAJA REDUCTORA', hace: 'BAJA LAS VUELTAS PARA LA HÉLICE'},
+  7: {nombre: 'ESCAPE', hace: 'POR ACÁ SALEN LOS GASES'},
+};
+/** el camino del aire y de los gases: de la admisión al escape (la caja reductora no está en ese camino) */
+export const CAMINO_DEL_AIRE = [1, 2, 3, 4, 5, 7];
+const LIMITE_ARMADO = 180; // segundos
+/**
+ * Una corrida de ARMAR EL MOTOR. nivelId: 'nombre' (el marcador nombra cada sección, en el orden del aire) | 'memoria' (no la
+ * nombra: hay que saber qué sigue) | 'funcion' (las siete, en cualquier orden, por lo que hacen). El anfitrión avisa
+ * senalar(secciones) cuando el alumno señala el motor: las secciones (1 a 7) que cruza su rayo, la primera adelante; devuelve
+ * 'acierto' (si entre ellas está la que va), 'error' o 'nada'. encendidas = las que ya acertó (el anfitrión las ilumina).
+ */
+export function crearArmado(nivelId, azar = Math.random, {ideal = 20} = {}) {
+  let orden = [...CAMINO_DEL_AIRE];
+  if (nivelId === 'funcion') {
+    orden = [1, 2, 3, 4, 5, 6, 7];
+    for (let i = orden.length - 1; i > 0; i--) {
+      const j = Math.floor(azar() * (i + 1));
+      [orden[i], orden[j]] = [orden[j], orden[i]];
+    }
+  }
+  const e = {t: 0, i: 0, errores: 0, aviso: null, bien: null, tiempos: [], fin: null};
+  function terminar(tipo) {
+    const r = {tipo, tiempo: e.t, reaccion: null, estrellas: 0, titulo: '', detalle: [], marca: null, unidad: 's'};
+    if (tipo === 'armado') {
+      const porTiempo = e.t <= ideal ? 3 : e.t <= ideal * 1.7 ? 2 : 1;
+      r.estrellas = Math.max(1, porTiempo - (e.errores >= 3 ? 2 : e.errores >= 1 ? 1 : 0));
+      r.titulo = r.estrellas === 3 ? 'MOTOR ENCENDIDO · IMPECABLE' : 'MOTOR ENCENDIDO';
+      r.marca = e.t;
+      r.detalle.push(`Tiempo: ${coma(e.t)} s (una bien hecha: unos ${coma(ideal, 0)} s)`);
+      r.detalle.push(e.errores ? `Secciones mal señaladas: ${e.errores}` : 'Sin errores: todas a la primera');
+      if (nivelId !== 'funcion') r.detalle.push('El camino: admisión, compresor, cámara, las dos turbinas y escape');
+      if (r.estrellas < 3) r.detalle.push(`Para las tres estrellas: ${coma(ideal, 0)} s o menos y sin errores`);
+    } else if (tipo === 'tiempo') {
+      r.titulo = 'SE ACABÓ EL TIEMPO';
+      r.detalle.push(`Quedaron ${orden.length - e.i} de ${orden.length} secciones sin encender`);
+    } else if (tipo === 'abandono') r.titulo = 'ABANDONADO';
+    e.fin = r;
+    return r;
+  }
+  return {
+    tipo: 'armado',
+    nivel: nivelId,
+    orden,
+    ideal,
+    caja: {titulo: 'ESTA VEZ', grande: `${orden.length} SECCIONES`, chico: nivelId === 'funcion' ? 'En otro orden cada vez' : 'En el orden del aire', rojo: false},
+    get estado() {
+      return e;
+    },
+    /** la sección que toca ahora (1 a 7), o null */
+    get actual() {
+      return e.fin ? null : orden[e.i] || null;
+    },
+    /** las secciones ya acertadas: van encendidas */
+    get encendidas() {
+      return orden.slice(0, e.i);
+    },
+    consigna() {
+      const k = orden[e.i];
+      if (!k) return '';
+      const cuenta = `${e.i + 1} DE ${orden.length} · `;
+      if (nivelId === 'nombre') return cuenta + SECCIONES_MOTOR[k].nombre;
+      if (nivelId === 'funcion') return cuenta + SECCIONES_MOTOR[k].hace;
+      return cuenta + (e.i === 0 ? '¿POR DÓNDE ENTRA EL AIRE?' : e.i === orden.length - 1 ? '¿Y POR DÓNDE SALE?' : '¿ADÓNDE VA DESPUÉS?');
+    },
+    senalar(secciones) {
+      if (e.fin || !secciones || !secciones.length) return 'nada';
+      const k = orden[e.i];
+      if (secciones.includes(k)) {
+        e.tiempos.push(e.t);
+        e.aviso = null;
+        e.bien = {t: e.t, texto: `✓ ${SECCIONES_MOTOR[k].nombre}`};
+        e.i++;
+        if (e.i >= orden.length) terminar('armado');
+        return 'acierto';
+      }
+      e.errores++;
+      e.aviso = {t: e.t, texto: `ESO ES: ${SECCIONES_MOTOR[secciones[0]] ? SECCIONES_MOTOR[secciones[0]].nombre : 'OTRA COSA'}`};
+      return 'error';
+    },
+    paso(dt) {
+      if (e.fin) return e.fin;
+      e.t += dt;
+      return e.t > LIMITE_ARMADO ? terminar('tiempo') : null;
+    },
+    abandonar() {
+      return e.fin || terminar('abandono');
+    },
+    /** las secciones de esta corrida, para la placa: la que ya se encendió, con su nombre; las que faltan, según el nivel */
+    pasos() {
+      return orden.map((k, j) => ({texto: j < e.i || nivelId === 'nombre' ? SECCIONES_MOTOR[k].nombre : nivelId === 'funcion' ? SECCIONES_MOTOR[k].hace : '· · ·', hecho: j < e.i}));
     },
   };
 }

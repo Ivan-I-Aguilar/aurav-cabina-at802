@@ -47,12 +47,16 @@ uniform float uCorte;
 uniform vec3 uCorteN;
 uniform float uBrillo;
 uniform float uRayos;
+uniform float uMascara;
 varying float vTag;
 varying float vPrim;
 varying vec3 vM;
 float barrido() { return 0.8 + 0.2 * sin(vM.y * 0.06 - uTiempo * 2.4); }
 float parpadeo() { return 0.95 + 0.05 * sin(uTiempo * 29.0) * sin(uTiempo * 6.1); }
 float visible() {
+  // uMascara >= 0 (el desafío de armar el motor): van encendidas las estaciones cuyo bit está en la máscara (la suma de
+  // 2^estación); las demás, y la carcasa, quedan como un fantasma
+  if (uMascara >= 0.0) return mod(floor(uMascara / exp2(floor(vTag + 0.5))), 2.0) > 0.5 ? 1.0 : 0.13;
   bool visto = uEstacion < 0.5 || uTodo > 0.5 || abs(vTag - uMostrarA) < 0.5 || abs(vTag - uMostrarB) < 0.5;
   return visto ? 1.0 : 1.0 - 0.9 * uFade;
 }
@@ -211,6 +215,7 @@ export function crearHolograma(eng, {estado0, conjuntos = {}, color = '#62d8ff',
     uRaizInv: {value: new THREE.Matrix4()},
     uBrillo: {value: 1},
     uRayos: {value: 0},
+    uMascara: {value: -1},
     // por capa: el holograma suma todas sus capas (aditivo); con 0,07 / 1,0 la cámara de combustión y los discos de canto se
     // saturaban en blanco (15/11)
     uBase: {value: 0.035},
@@ -414,6 +419,10 @@ export function crearHolograma(eng, {estado0, conjuntos = {}, color = '#62d8ff',
         m.depthTest = !on;
       }
       for (const c of cuerpos) if (c.lineas) c.lineas.visible = !on; // en la radiografía los contornos no suman: 3 llamadas menos
+    },
+    /** las estaciones que van encendidas: la suma de 2^n de cada una (las demás quedan como un fantasma); −1 = todas, lo normal */
+    mascara(v) {
+      U.uMascara.value = v;
     },
     /** ops como en engine.js: {station, fade, flow, fault, inp}; t en segundos (para el barrido y el parpadeo) */
     update(s, ops = {}, t = 0) {
