@@ -49,6 +49,20 @@ adb reverse tcp:8766 tcp:8766
 Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda en GitHub Pages, como la cabina.
 
 ## 3. Qué mirar en el casco
+- **Los DESAFÍOS (30/11), lo primero que hay que mirar ahora:** en el atril, el botón rojo DESAFÍOS lleva frente a la mesa; la
+  placa de la izquierda muestra los desafíos, sus niveles y las instrucciones. El marcador (el cartel grande de arriba del motor)
+  lleva el reloj.
+  - **EL ARRANQUE:** tocar EMPEZAR (o el botón verde de la mesa), cuenta de 3 s, y a las palancas: POTENCIA atrás y CONDICIÓN
+    en CORTE (con el grip), botón verde (con el rayo y el gatillo), y la CONDICIÓN adelante cuando el Ng pasó de 12 %. Mirar: si
+    las palancas se agarran bien con el apuro, si el botón verde se emboca, si los instrumentos (a la derecha) y el marcador
+    (arriba) se leen sin girar demasiado la cabeza, si se oyen los pitidos y si los mandos vibran. Y el tiempo: ¿se llega a las
+    tres estrellas (unos 16 s en el nivel 1)? En los niveles 2 y 3, ¿se nota a tiempo la batería floja, el arranque caliente y
+    el colgado?
+  - **LA REPARACIÓN:** el banco de piezas está a la derecha; el marcador de atrás del banco dice qué pieza va. Tomarla con el
+    grip (la mano sobre la pieza), caminar hasta el motor a tamaño real (detrás de la mesa) y soltarla en su lugar. Mirar: si
+    las piezas chicas se agarran, si se llega cómodo al lugar (algunas van arriba o abajo del motor), si el lugar que titila se
+    ve, y cuánto se tarda con las seis (las tres estrellas están puestas en 75 s: es un cálculo, no una medida).
+  - Las marcas quedan guardadas en el casco. El botón verde, al terminar, larga otra corrida.
 - **La dinámica nueva (16/11), que es lo que más depende del casco:**
   - *El recorrido del avión:* atril → EMPEZAR EL CURSO → los nueve puntos. ¿Se leen los discos y las tarjetas? ¿Los saltos de
     SIGUIENTE marean? ¿Se llega bien tocando un disco o una marca del piso con el rayo? (Corregido el 30/11: el rayo llegaba sólo a 6 m y casi
@@ -116,4 +130,6 @@ Si ninguno de los dos anda, la otra vía es publicarlo (sólo con tu ok): queda 
 Todo lo de arriba que dice «grip», «gatillo», «joystick», «B o Y», «sacarse el casco» y la fluidez real: en la PC se probó con los
 mandos simulados por código (`__taller.probarMandos()`, 31 pruebas), el piloto de prueba (`__taller.probarPiloto()`, 15) y el
 recorrido del avión (`__taller.probarRecorrido()`, 133, con rayos desde el ojo a cada tarjeta y al panel de cada lección) y el
-curso (`__taller.probarCurso()`, 9), pero eso no reemplaza ponerse el casco.
+curso (`__taller.probarCurso()`, 9) y los desafíos (`__taller.probarDesafios()`, 21), pero eso no reemplaza ponerse el casco.
+De los desafíos, en particular: la vibración de los mandos no existe en la PC, y los tiempos de las estrellas se pensaron con el
+mouse (el arranque) o se calcularon (la reparación caminando): hay que ajustarlos después de jugarlos en el casco.

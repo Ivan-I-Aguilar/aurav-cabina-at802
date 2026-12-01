@@ -1370,6 +1370,94 @@ tercera es de fondo y queda abierta.
 - **«El juego no me vuela la cabeza» / «no me termina de convencer».** No es un error: es el aspecto y la sensación. Queda
   para conversarlo con él antes de escribir un plan (qué le falta: cómo se ve, cómo se siente, qué pasa).
 
+## 18. Los DESAFÍOS: se aprende haciendo (pedido de Iván del 30/11; v=20261130b, commits `1213a3b` y `509cb55`, sin publicar)
+Iván, después de usar el taller publicado (30/11): **«le falta un motivo para seguir jugando; no es una exposición, es una
+inmersión y se aprende haciendo, con desafíos, con resolución de tareas y tiempos de respuesta. No hay más desafíos que mover
+unas palancas»**. Se le propusieron cuatro desafíos y contestó: «ve trabajando uno a uno, armate un plan de 3 hs de trabajo y
+metele».
+
+**La idea.** Un desafío = una TAREA que se resuelve con las manos + un RELOJ (o un tiempo de respuesta) + de una a tres
+ESTRELLAS + algo AL AZAR (repetirlo no es igual) + una MARCA que mejorar; tiene tres niveles y cada uno se abre con una
+estrella en el anterior. El recorrido del avión y las lecciones (§16) quedan como el manual de consulta: el botón principal
+del atril pasa a ser DESAFÍOS y el del curso queda al lado.
+
+**El bloque (30/11, desde las 21:00; lo hecho, con la hora de cada commit).**
+
+| Tramo | Qué | Cómo quedó |
+|---|---|---|
+| 1 | El motor a mano y el sistema (reloj, estrellas, marcas, niveles, la placa) | hecho · `taller/desafios.js`, `taller/motor.js` |
+| 2 | Desafío 1, EL ARRANQUE, enganchado al taller: botón verde, marcador, sonidos, la vista de la PC | hecho · commit `1213a3b`, 21:35 |
+| 3 | Pruebas por consola y el camino entero con clics de verdad | hecho · 16 pruebas; después, 21 |
+| 4 | Desafío 2, LA REPARACIÓN: las piezas del banco, a su lugar | hecho · commit `509cb55`, 21:55 |
+| 5 | Documentos, lámina (`capturas_taller/taller_30_11_desafios.jpg`) | hecho |
+| 6 | Desafíos 3 y 4 | ver «Lo que sigue» |
+
+**Desafío 1 · EL ARRANQUE** («arrancá la turbina a mano, sin pasarte de temperatura»). El motor llega parado y las palancas,
+desordenadas. Cuenta de 3 s y corre el reloj. El alumno deja la POTENCIA atrás y la CONDICIÓN en corte, engancha el arrancador
+con el botón verde, mete el combustible con la palanca de condición cuando el Ng pasó de 12 % y vigila la ITT hasta el ralentí.
+El botón verde ya no hace todo solo: durante la corrida engancha o corta el arrancador y nada más.
+- Nivel 1, ARRANQUE LIMPIO: batería a pleno, día templado. Tres estrellas: rápido, sin errores y sin llegar al ámbar.
+- Nivel 2, BATERÍA Y CALOR: cada arranque viene distinto (batería floja: el Ng sube despacio y llega a menos; agotada: no llega
+  a 12 % y lo que vale es cortar el arrancador; día caluroso: conviene más Ng antes del combustible, el pico de ITT baja).
+- Nivel 3, CON SORPRESA: puede salir bien, o ser un arranque caliente o colgado. Se mide el TIEMPO DE RESPUESTA en cortar el
+  combustible. Cortar un arranque bueno también es un error.
+- Lo que cuesta: apretar el botón verde con las palancas fuera de lugar (un error, una estrella menos), el combustible antes de
+  12 % (arranque caliente por culpa propia), la ITT en rojo (turbina dañada: cero estrellas), 30 s de arrancador sin encender.
+- Durante la corrida la falla NO se anuncia (ni el cartel rojo, ni la voz, ni el botón de la falla en el panel): hay que leerla
+  en los instrumentos. Tampoco andan A RALENTÍ ni las fallas del panel.
+
+**Desafío 2 · LA REPARACIÓN** («montá en el motor las seis piezas del banco, cada una en su lugar»). Con el motor a tamaño real
+y sin piezas montadas, el marcador pide una pieza; el alumno la toma del banco (a su derecha), la lleva al motor y la deja en su
+lugar. Sólo se puede tomar la que pide el marcador (otra: error, y se queda en su bandeja); dejarla en otro lugar del motor es
+un error, el lugar correcto se enciende 3 s y la pieza vuelve al banco.
+- Nivel 1, CON AYUDA: el marcador dice el nombre y, al acercar la pieza, su lugar titila.
+- Nivel 2, DE MEMORIA: el lugar ya no titila.
+- Nivel 3, POR LO QUE HACE: el marcador no dice el nombre sino lo que hace la pieza («da la chispa que enciende la mezcla»).
+- **No hay diagnóstico por síntoma** («el motor llega con tal síntoma: cambiá tal pieza»), que era la idea original: eso es
+  mantenimiento y necesita a quien valide (decisión 3b). Las consignas son el nombre de la pieza o su función.
+
+**Cómo está hecho.**
+- `taller/desafios.js`: el CONTENIDO (`DESAFIOS`: títulos, niveles, lo que hay que saber, los mandos; `PIEZAS_BANCO`: nombre y
+  función de cada pieza), la LÓGICA de una corrida sin three.js (`crearArranque`, `crearReparacion`: lo que pasa, las estrellas,
+  el detalle del resultado), las marcas guardadas en el aparato (`localStorage` `aurav_taller_desafios`) y la PLACA (lista de
+  desafíos → niveles → instrucciones → cuenta → tarea → resultado).
+- `taller/motor.js`: cuatro entradas optativas (`crank`, `ngCrank`, `calor`, `pico`); sin ellas da lo de siempre.
+- `taller/main.js`, bloque «los DESAFÍOS»: la placa va en el pie de las estaciones mientras está abierta; el cartel de arriba
+  del motor hace de MARCADOR (reloj, lo que sigue, el aviso en rojo, cómo salió con sus estrellas), y en LA REPARACIÓN hay otro
+  detrás del banco; sonidos (cuenta, «ya», paso cumplido, error, ITT en ámbar, final); vibración de los mandos; el botón verde
+  también es «empezar» y «otra vez». La mirada de la PC va sola adonde hace falta (la placa, las palancas, el banco, el motor) con
+  un giro suave que cualquier arrastre del mouse corta; en el casco, nunca. El HUD de la PC repite el marcador y se corre de lo
+  que hay que mirar.
+- De paso: **en la PC una pieza del banco se deja SEÑALANDO su lugar con el mouse** (iba a 45 cm de la cámara y el motor a tamaño
+  real está a 3 m: había que caminar hasta meterse en él); vale para el taller entero, no sólo para el desafío.
+- Teclas nuevas: J abre o cierra los desafíos; en la corrida del arranque, C va de corte a ralentí bajo y vuelve (cortar el
+  combustible es un solo toque), Enter es el botón verde.
+
+**Pruebas.** `__taller.probarDesafios()`, 21: el botón del atril, la placa a la vista (rayos desde el ojo), los niveles cerrados,
+la cuenta, el botón verde con las palancas fuera de lugar, un arranque a mano con el gatillo simulado, las marcas guardadas, el
+combustible antes de tiempo, la batería agotada, las dos sorpresas con su tiempo de respuesta, cortar uno bueno, lo que queda
+bloqueado, ABANDONAR, irse de la mesa; y de la reparación: las seis piezas con las manos del casco simuladas, la pieza y el
+lugar equivocados, los niveles sin ayuda, ABANDONAR con una pieza en la mano, y la PC con el clic. Con las otras (recorrido 133,
+mandos 31, piloto 15, curso 9) son 209. El camino entero se recorrió con clics de verdad del mouse en los dos desafíos.
+Presupuesto: 39 llamadas y 55 mil triángulos en la peor vista nueva (el motor a tamaño real con las piezas).
+**No correr todas las pruebas en una sola llamada desde la consola del panel:** pasados unos 30 s la herramienta corta la
+ejecución por la mitad y el estado de la prueba queda guardado como si fuera el avance del alumno.
+
+**Lo que no se pudo probar (el casco).** Nada de esto se probó en el Quest: si las palancas se agarran bien con el apuro, si
+el botón verde se emboca con el rayo, la vibración (no existe en la PC), si se oyen los pitidos, si el marcador se lee desde el
+banco, y sobre todo LOS TIEMPOS: los de las tres estrellas del arranque están pensados para el mouse y los de la reparación en
+el casco (75 s) son un cálculo (caminar con cada pieza a 1,5 m/s), no una medida. Hay que ajustarlos con Iván jugando.
+
+**[AGREGADO · VERIFICAR].** Las reglas y las cifras son de juego, con el sentido de las reales (12 % de Ng, ámbar 800 °C, rojo
+850 °C, 30 s de arrancador, lo que hace la batería floja y el calor): no son un procedimiento ni los límites de ningún motor.
+Las funciones de las seis piezas salen de conocimiento general. Todo espera a quien valide los contenidos (§16.5).
+
+**Lo que sigue.**
+- Desafío 3, ARMAR EL MOTOR («montalo en el orden en que lo recorre el aire») y desafío 4, ALISTAR EL AVIÓN («encontrá lo que
+  está mal antes de que salga»). El 4 es una recorrida previa al vuelo: necesita la lista real de la empresa antes de hacerlo.
+- Ideas para darle más juego: una tabla de marcas a la vista en el hangar, un aro que señale el mando que sigue en el nivel 1,
+  el diagnóstico por síntoma cuando haya quien lo valide, y que el aula virtual reciba las marcas.
+
 ## Fuera de alcance (por ahora)
 El motor real (hace falta el manual), constancia y envío al aula virtual, celular y modo cámara, manos animadas, el AT-802 con el
 capó abierto y su motor de verdad, varios alumnos a la vez o un instructor en vivo, y el fotorrealismo (las fotos no van al repo).

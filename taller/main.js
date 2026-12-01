@@ -1403,13 +1403,12 @@ function cartelDesafio() {
 function hudDesafio() {
   const d = desafio;
   const v = `<span style="opacity:.7">v${VERSION}</span>`;
-  if (d.pantalla === 'lista') return `<b>DESAFÍOS · TALLER DE MOTORES</b> ${v}<br>Elegí un desafío en la placa · J salir`;
-  if (d.pantalla === 'niveles' || !d.corrida) return `<b>DESAFÍOS · ${d.des.titulo}</b> ${v}<br>Elegí un nivel en la placa · J salir`;
+  // leyendo la placa, sólo las teclas (lo demás lo dice la placa)
+  if (d.pantalla === 'lista' || d.pantalla === 'niveles' || !d.corrida) return `<b>DESAFÍOS</b> ${v}<br>J: salir`;
   const n = d.des.niveles[d.nivel];
-  const cab = `<b>DESAFÍO · ${d.des.titulo} · NIVEL ${d.nivel + 1} · ${n.titulo}</b> ${v}<br>`;
-  if (d.pantalla === 'instrucciones') return `${cab}Leé la placa y tocá EMPEZAR (o Enter, o el botón verde de la mesa) · J salir`;
+  if (d.pantalla === 'instrucciones') return '<b>Enter</b>: empezar<br><b>J</b>: salir';
+  if (d.pantalla === 'resultado') return '<b>Enter</b>: otra vez<br><b>J</b>: salir';
   const mc = cartelDesafio();
-  if (d.pantalla === 'resultado') return `${cab}<span style="font-size:22px;color:#ffd23f">${'★'.repeat(mc.estrellas)}<span style="opacity:.35">${'★'.repeat(3 - mc.estrellas)}</span></span> <span style="font-weight:bold;color:#fff">${mc.texto}</span><br>Enter o el botón verde: otra vez · J salir`;
   const color = mc.color === 'rojo' ? '#ff8f9b' : mc.color === 'ambar' ? '#ffcf4a' : mc.color === 'verde' ? '#7fe0a3' : '#c8e63a';
   const marcador = `<b>${d.des.titulo} · NIVEL ${d.nivel + 1} · ${n.titulo}</b><br><span style="font-size:30px;font-weight:bold;color:#fff">${mc.reloj}${d.pantalla === 'corriendo' ? ' s' : ''}</span> &nbsp;<span style="font-size:16px;font-weight:bold;color:${color}">${mc.texto}</span>`;
   if (d.corrida.tipo === 'reparacion') return marcador + (verAyuda && d.pantalla === 'cuenta' ? '<div id="ayuda">Clic en la pieza, en el banco; después, clic en su lugar, en el motor. La vista va sola de uno a otro (también se puede caminar: WASD).</div>' : '');
@@ -5299,8 +5298,12 @@ function pintarHUD() {
   hud.style.visibility = piezaAbierta || resumenAbierto ? 'hidden' : ''; // (y con el resumen del curso abierto: lo taparía)
   if (piezaAbierta || resumenAbierto) return;
   hud.style.background = desafio.pantalla !== 'cerrado' ? 'rgba(8, 36, 64, .96)' : ''; // opaco: detrás puede quedar el marcador
-  hud.style.maxWidth = enDesafio() ? '400px' : ''; // angosto en plena corrida: a su derecha van los instrumentos
-  const conPlaca = desafio.pantalla !== 'cerrado' && !enDesafio(); // la placa a la vista: el HUD baja a la esquina de abajo (arriba taparía su título)
+  // Con los desafíos abiertos el HUD se corre de lo que hay que mirar. Leyendo la placa: chico y abajo a la izquierda (arriba
+  // tapaba su título). En la corrida del arranque: arriba (abajo quedan las palancas), angosto (a su derecha van los instrumentos).
+  // En la de la reparación: abajo (arriba van el marcador del banco y el motor)
+  const arrancando = enDesafio() && tipoCorrida() === 'arranque';
+  const conPlaca = desafio.pantalla !== 'cerrado' && !arrancando;
+  hud.style.maxWidth = enDesafio() ? '400px' : desafio.pantalla !== 'cerrado' ? '150px' : '';
   hud.style.top = conPlaca ? 'auto' : '';
   hud.style.bottom = conPlaca ? '44px' : '';
   if (desafio.pantalla !== 'cerrado') {
