@@ -180,20 +180,49 @@ export function crearPanelMotor({gauges, faults, faultKeys, leyenda, ancho = 0.5
   };
 }
 
-/** el cartel de arriba del holograma: la estación (título y frase) y la alerta de la falla; se esconde si no hay nada */
+function estrella(g, cx, cy, r, color) {
+  g.beginPath();
+  for (let i = 0; i < 10; i++) {
+    const a = -Math.PI / 2 + (i * Math.PI) / 5;
+    const rr = i % 2 ? r * 0.45 : r;
+    g[i ? 'lineTo' : 'moveTo'](cx + rr * Math.cos(a), cy + rr * Math.sin(a));
+  }
+  g.closePath();
+  g.fillStyle = color;
+  g.fill();
+}
+/** el cartel de arriba del holograma: la estación (título y frase) y la alerta de la falla; se esconde si no hay nada.
+ * Con un desafío abierto es su MARCADOR (30/11): desafio = {titulo, texto, pie, reloj, estrellas, color} */
 export function crearCartel({ancho = 1.0, alto = 0.24} = {}) {
   const p = crearPanel({ancho, alto, px: 1600, nombre: 'cartel', transparente: true});
   const {g, W, H} = p;
   let firma = '';
   return {
     ...p,
-    actualizar({estacion, alerta, tarea = null}) {
-      const f = JSON.stringify([estacion && estacion.n, alerta && alerta.alert, tarea]);
+    actualizar({estacion, alerta, tarea = null, desafio = null}) {
+      const f = JSON.stringify([estacion && estacion.n, alerta && alerta.alert, tarea, desafio]);
       if (f === firma) return;
       firma = f;
       g.clearRect(0, 0, W, H);
-      p.malla.visible = !!(estacion || alerta || tarea);
+      p.malla.visible = !!(estacion || alerta || tarea || desafio);
       if (!p.malla.visible) return;
+      if (desafio) {
+        // el MARCADOR de un desafío: a la izquierda el nivel y lo que sigue (o el aviso, o cómo salió); a la derecha, el reloj en
+        // grande o las estrellas. Azul; rojo el aviso y lo que salió mal; ámbar la ITT en ámbar; verde lo que salió bien
+        const fondo = desafio.color === 'verde' ? '#1f7a45' : desafio.color === 'rojo' ? C.red : desafio.color === 'ambar' ? '#b87a00' : '#082440';
+        caja(g, 0, 0, W, H, 24, fondo, fondo);
+        const der = desafio.reloj != null ? 450 : desafio.estrellas != null ? 400 : 0;
+        texto(g, desafio.titulo, 40, 62, 36, desafio.color ? '#ffffff' : '#c8e63a', {negrita: true, max: W - 80 - der});
+        g.font = `bold 64px ${FUENTE}`;
+        const ls = envolver(g, desafio.texto || '', W - 80 - der).slice(0, 2);
+        const y0 = desafio.pie ? (ls.length > 1 ? 138 : 176) : ls.length > 1 ? 176 : 222;
+        ls.forEach((l, i) => texto(g, l, 40, y0 + i * 72, 64, '#ffffff', {negrita: true}));
+        if (desafio.pie) texto(g, desafio.pie, 40, H - 36, 30, '#ffffff', {negrita: true, max: W - 80 - der});
+        if (desafio.reloj != null) texto(g, desafio.reloj, W - 44, H / 2 + 8, 190, '#ffffff', {negrita: true, alinear: 'right', base: 'middle', max: der - 70});
+        if (desafio.estrellas != null) for (let i = 0; i < 3; i++) estrella(g, W - 320 + i * 124, H / 2, 56, i < desafio.estrellas ? '#ffd23f' : 'rgba(255,255,255,0.28)');
+        p.pintado();
+        return;
+      }
       if (tarea && !alerta) {
         // la tarea del modo mecánico (T9): «IDENTIFICAR · 1 DE 4» y la consigna, o el resultado del intento en verde o rojo
         const fondo = tarea.color === 'verde' ? C.green : tarea.color === 'rojo' ? C.red : C.panel;
@@ -234,13 +263,15 @@ export function crearPanelAtril({leyenda, ancho = 0.88, alto = 0.48, mecanico = 
   const bwM = (W - 2 * M - 20) / 2;
   // el botón principal (T11): se entra recorriendo el avión; desde su motor se pasa a verlo por dentro, a tamaño real
   // (T17: es el CURSO; su título y su renglón dicen por dónde va el alumno: los pone actualizar con «curso»)
-  const recorrer = {id: 'recorrer', x: M, y: 150, w: bwM, h: 170, t: 'EMPEZAR EL CURSO', sub: 'Nueve lecciones alrededor del AT-802: cada parte, en tus manos y funcionando'};
+  // (30/11, Iván: «le falta un motivo para seguir jugando… se aprende haciendo, con desafíos»): lo principal son los DESAFÍOS; el
+  // curso queda al lado, como el manual, y el modo mecánico (sólo en local, sin validar) baja a la fila de «IR A»
+  const desafios = {id: 'desafios', x: M, y: 150, w: bwM, h: 170, t: 'DESAFÍOS', sub: 'Tareas contra reloj, con las manos: arrancá el motor sin pasarte'};
+  p.botones.push(desafios);
+  const recorrer = {id: 'recorrer', x: M + bwM + 20, y: 150, w: bwM, h: 170, t: 'EMPEZAR EL CURSO', sub: 'Nueve lecciones alrededor del AT-802: cada parte, en tus manos y funcionando', azul: true};
   p.botones.push(recorrer);
-  p.botones.push(mecanico
-    ? {id: 'modo_mecanico', x: M + bwM + 20, y: 150, w: bwM, h: 170, t: 'MODO MECÁNICO', sub: 'BORRADOR sin validar: identificar, ubicar e inspeccionar'}
-    : {id: 'modo_mecanico', x: M + bwM + 20, y: 150, w: bwM, h: 170, t: 'MODO MECÁNICO', sub: 'En preparación', apagado: true});
   const IR = [['ir_mesa', 'EL MOTOR'], ['ir_at802', 'AT-802'], ['ir_cessna', 'CESSNA'], ['ir_bancos', 'BANCOS'], ['ir_oficina', 'CRÉDITOS'], ['resumen', 'MI AVANCE']];
-  const bwI = (W - 2 * M - 5 * 14) / 6;
+  if (mecanico) IR.push(['modo_mecanico', 'MECÁNICO']);
+  const bwI = (W - 2 * M - (IR.length - 1) * 14) / IR.length;
   IR.forEach(([id, t], i) => p.botones.push({id, t, x: M + i * (bwI + 14), y: 400, w: bwI, h: 96}));
   let firma = '';
   function dibujar(hover) {
@@ -256,7 +287,7 @@ export function crearPanelAtril({leyenda, ancho = 0.88, alto = 0.48, mecanico = 
     for (const b of p.botones) {
       const sobre = hover === b.id;
       if (b.sub) {
-        const fondo = b.apagado ? '#eceef0' : sobre ? '#b81426' : C.red;
+        const fondo = b.apagado ? '#eceef0' : b.azul ? (sobre ? '#17467a' : '#082440') : sobre ? '#b81426' : C.red;
         caja(g, b.x, b.y, b.w, b.h, 16, fondo, b.apagado ? C.line : fondo);
         texto(g, b.t, b.x + 28, b.y + 70, 48, b.apagado ? C.mute : '#ffffff', {negrita: true, max: b.w - 56});
         g.font = `30px ${FUENTE}`;
@@ -274,11 +305,13 @@ export function crearPanelAtril({leyenda, ancho = 0.88, alto = 0.48, mecanico = 
   }
   return {
     ...p,
-    /** curso: {hechas, total, sigue (el nombre de la lección que sigue)}: el botón del curso dice por dónde va el alumno */
-    actualizar({hover = null, curso = null} = {}) {
-      const f = `${hover}|${curso ? `${curso.hechas},${curso.total},${curso.sigue}` : ''}`;
+    /** curso: {hechas, total, sigue (el nombre de la lección que sigue)}: el botón del curso dice por dónde va el alumno;
+     * desafios: {estrellas, posibles}: el botón de los desafíos dice cuántas estrellas lleva */
+    actualizar({hover = null, curso = null, desafios: des = null} = {}) {
+      const f = `${hover}|${curso ? `${curso.hechas},${curso.total},${curso.sigue}` : ''}|${des ? `${des.estrellas},${des.posibles}` : ''}`;
       if (f === firma) return;
       firma = f;
+      if (des) desafios.sub = des.estrellas ? `Llevás ${des.estrellas} de ${des.posibles} estrellas. ¿Mejorás tu marca?` : 'Tareas contra reloj, con las manos: arrancá el motor sin pasarte';
       if (curso) {
         if (curso.hechas >= curso.total) Object.assign(recorrer, {t: 'CURSO COMPLETO', sub: `Las ${curso.total} lecciones, hechas. Podés volver a cualquiera`});
         else if (curso.hechas > 0 || curso.empezado) Object.assign(recorrer, {t: 'SEGUIR EL CURSO', sub: `Llevás ${curso.hechas} de ${curso.total} lecciones. Sigue: ${curso.sigue}`});
@@ -302,7 +335,7 @@ export function crearPanelEstaciones({estaciones, leyenda, ancho = 0.68, alto = 
   const sy0 = 104;
   estaciones.forEach((s, i) => p.botones.push({id: `st${s.n}`, x: M, y: sy0 + i * (sh + 8), w: W - 2 * M, h: sh, n: s.n, nombre: s.name}));
   const yV = sy0 + estaciones.length * (sh + 8) + 26;
-  const VISTA = [['v_corte', 'CORTE'], ['v_completo', 'COMPLETO'], ['v_flujo', 'FLUJO'], ['v_recorrido', 'RECORRIDO'], ['v_real', 'TAMAÑO REAL'], ['v_mesa', 'A LA MESA'], ['v_preguntas', 'PREGUNTAS (6)']];
+  const VISTA = [['v_corte', 'CORTE'], ['v_completo', 'COMPLETO'], ['v_flujo', 'FLUJO'], ['v_recorrido', 'RECORRIDO'], ['v_real', 'TAMAÑO REAL'], ['v_mesa', 'A LA MESA'], ['v_preguntas', 'PREGUNTAS (6)'], ['v_desafios', 'DESAFÍOS']];
   const bw = (W - 2 * M - 2 * 14) / 3;
   const bh = 80;
   VISTA.forEach(([id, t], i) => p.botones.push({id, t, x: M + (i % 3) * (bw + 14), y: yV + 58 + Math.floor(i / 3) * (bh + 14), w: bw, h: bh}));
@@ -335,7 +368,7 @@ export function crearPanelEstaciones({estaciones, leyenda, ancho = 0.68, alto = 
         (b.id === 'v_recorrido' && e.recorrido) ||
         (b.id === 'v_real' && e.presentacion === 'real') ||
         (b.id === 'v_mesa' && e.presentacion === 'mesa');
-      const rojo = b.id === 'v_preguntas';
+      const rojo = b.id === 'v_preguntas' || b.id === 'v_desafios';
       const fondo = rojo ? C.red : on ? C.ink : e.hover === b.id ? '#eef0f2' : '#ffffff';
       caja(g, b.x, b.y, b.w, b.h, 12, fondo, rojo ? C.red : on ? C.ink : C.line);
       texto(g, b.t, b.x + b.w / 2, b.y + b.h / 2 + 2, 30, rojo || on ? '#ffffff' : C.ink, {negrita: true, alinear: 'center', base: 'middle', max: b.w - 16});

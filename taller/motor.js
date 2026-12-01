@@ -56,7 +56,14 @@ export function initState(running = true) {
 }
 export const copyState = (s) => ({...s});
 
-/** inp: {pla, cl, prop, start (pulse), fault} — advances s by dt seconds, in the same order as vuelo.js pasoMotor */
+/**
+ * inp: {pla, cl, prop, start (pulse), fault} — advances s by dt seconds, in the same order as vuelo.js pasoMotor.
+ * Para los DESAFÍOS (30/11, desafios.js), cuatro entradas más, todas optativas (sin ellas el motor es el de siempre, y
+ * herramientas/taller_prueba_motor.mjs sigue dando cero): crank (cuánto rinde el arrancador: 1 = 3 %/s; con la batería floja,
+ * menos), ngCrank (hasta qué Ng lo lleva el arrancador: 25), calor (°C que suma un día caluroso a la ITT) y pico (°C que suma
+ * al pico del arranque haber metido el combustible con poco Ng). [AGREGADO: son reglas de juego con el sentido de las reales;
+ * las cifras son ilustrativas, VERIFICAR]
+ */
 export function step(s, inp, dt) {
   const fault = inp.fault || 'none';
   s.t += dt;
@@ -64,7 +71,7 @@ export function step(s, inp, dt) {
   if (inp.start && !s.startOn && !s.lit && s.ng < 25) s.startOn = true;
   const cranking = s.startOn && !s.lit;
   s.ign = cranking;
-  if (cranking) s.ng = Math.min(s.ng + 3 * dt, 25);
+  if (cranking) s.ng = Math.max(s.ng, Math.min(s.ng + 3 * (inp.crank ?? 1) * dt, inp.ngCrank ?? 25));
   const fuel = inp.cl > 0;
   if (!s.lit && fuel && s.ign && s.ng > 12) {
     s.lit = true;
@@ -101,12 +108,13 @@ export function step(s, inp, dt) {
     if (fault === 'fod') ittT += 75;
     if (fault === 'stall' && s.ng > 55) ittT += 45;
     if (fault === 'overtemp') ittT += 120 * clamp((inp.pla - 0.35) / 0.65, 0, 1) + 320 * Math.max(0, inp.pla - s.plaLag);
+    ittT += inp.calor || 0;
   } else {
     ittT = cranking && s.ng > 8 ? 200 : AMB;
     tauI = 6;
   }
   s.itt = hacia(s.itt, ittT, tauI, dt);
-  if (s.lit && s.recent > 0) s.itt = Math.max(s.itt, 700 - (3 - s.recent) * 80);
+  if (s.lit && s.recent > 0) s.itt = Math.max(s.itt, 700 + (inp.calor || 0) + (inp.pico || 0) - (3 - s.recent) * 80);
   s.recent = s.lit ? Math.max(0, s.recent - dt) : 3;
 
   // ------------------------------------------------ Np: la hélice (palanca adelante 1700; atrás, bandera)

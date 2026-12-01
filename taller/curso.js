@@ -4,7 +4,7 @@
 //  - el RESUMEN («MI AVANCE»): una placa con las nueve lecciones, su avance y su repaso, de la que se puede ir a cualquiera;
 //  - que el avance QUEDE GUARDADO en el aparato (localStorage), para seguir otro día; se borra con EMPEZAR DE NUEVO.
 // No hay constancia ni envío al aula virtual (fuera de alcance por ahora).
-import {crearPanel, pieLeyenda} from './paneles.js?v=20261122d';
+import {crearPanel, pieLeyenda} from './paneles.js?v=20261130b';
 
 const CLAVE = 'aurav_taller_curso';
 const AZUL = '#082440';

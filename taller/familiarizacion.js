@@ -18,7 +18,7 @@
 // T17 (el curso): cada punto es una LECCIÓN. La tarjeta dice «LECCIÓN n DE 9», lleva el renglón con el avance de esa lección (lo
 // arma main.js con curso.js) y, arriba, el botón MI AVANCE, que abre el resumen del curso.
 import * as THREE from '../three.module.js';
-import {crearPanel, pieLeyenda} from './paneles.js?v=20261122d';
+import {crearPanel, pieLeyenda} from './paneles.js?v=20261130b';
 import {LECCIONES} from './lecciones.js?v=20261122d';
 
 export const PUNTOS = [

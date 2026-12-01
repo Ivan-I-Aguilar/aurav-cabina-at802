@@ -14,20 +14,21 @@ import {Audio} from '../audio.js?v=20261112d';
 import {crearPanelVR} from '../panelvr.js?v=20261112d';
 import {buildEngine, STATIONS as CONJUNTOS} from './engine.js?v=20261122d';
 import {sumarAgregados, PARTS_AGREGADAS, LUGAR_PIEZA} from './agregados.js?v=20261122d';
-import {initState, step, readout, FAULTS, GAUGES, CL_NAMES, FEATHER} from './motor.js?v=20261122d';
+import {initState, step, readout, FAULTS, GAUGES, CL_NAMES, FEATHER} from './motor.js?v=20261130b';
 import {STATIONS, LEGEND, QUIZ, ORDER} from './content.js?v=20261122d';
 import {crearHolograma, crearProyector, envolverMotor} from './holograma.js?v=20261122d';
-import {crearPanel, crearPanelMotor, crearPanelEstaciones, crearPanelPreguntas, crearCartel, crearPlacaCuadrante, crearPanelAtril, crearPanelMecanico} from './paneles.js?v=20261122d';
+import {crearPanel, crearPanelMotor, crearPanelEstaciones, crearPanelPreguntas, crearCartel, crearPlacaCuadrante, crearPanelAtril, crearPanelMecanico} from './paneles.js?v=20261130b';
 import {INSPECCION, TAREAS, AVISO_MECANICO} from './mecanico.js?v=20261122d';
-import {crearFamiliarizacion, PUNTOS as PUNTOS_AVION} from './familiarizacion.js?v=20261130a';
+import {crearFamiliarizacion, PUNTOS as PUNTOS_AVION} from './familiarizacion.js?v=20261130b';
 import {crearPiezaHolo} from './piezaholo.js?v=20261122d';
 import {LECCIONES} from './lecciones.js?v=20261122d';
-import {avanceDeLeccion, textoAvance, crearPanelResumen, leerCurso, guardarCurso, borrarCurso} from './curso.js?v=20261122d';
-import {crearPanelLeccion, crearRotulosPartes, crearRepaso} from './leccion.js?v=20261122d';
+import {avanceDeLeccion, textoAvance, crearPanelResumen, leerCurso, guardarCurso, borrarCurso} from './curso.js?v=20261130b';
+import {crearPanelLeccion, crearRotulosPartes, crearRepaso} from './leccion.js?v=20261130b';
 import {crearLlamadas} from './llamadas.js?v=20261122d';
 import {DURATION, FAULT_T, RESET_T, inpAt, stationAt, poseHolograma, POSE_BASE} from './recorrido.js?v=20261122d';
+import {DESAFIOS, LIMITES, crearArranque, azarDe, crearPanelDesafios, leerDesafios, guardarDesafios, borrarDesafios, anotarResultado, nivelAbierto, estrellasTotales, estrellasPosibles} from './desafios.js?v=20261130b';
 
-export const VERSION = '20261130a';
+export const VERSION = '20261130b';
 const PARAM = new URLSearchParams(location.search);
 // el modo mecánico se abre sólo en local (la PC o la red de la casa), nunca en la página publicada, hasta la validación de AAXOD (3b)
 const EN_LOCAL = /^(localhost|127(\.\d+){3}|\[::1\]|10(\.\d+){3}|192\.168(\.\d+){2}|172\.(1[6-9]|2\d|3[01])(\.\d+){2})$/.test(location.hostname) || location.hostname.endsWith('.local');
@@ -807,6 +808,12 @@ const panelMotor = crearPanelMotor({gauges: GAUGES, faults: FAULTS, faultKeys: F
 montarPanel(panelMotor.malla, 0.92, 1.4, 0.18);
 const panelEstaciones = crearPanelEstaciones({estaciones: STATIONS, leyenda: LEGEND, ...PANEL});
 montarPanel(panelEstaciones.malla, -0.92, 1.4, 0.18);
+// la placa de los DESAFÍOS (30/11): en ese mismo pie, en lugar de las estaciones mientras está abierta
+const panelDesafios = crearPanelDesafios({leyenda: LEGEND, ...PANEL});
+panelDesafios.malla.position.copy(panelEstaciones.malla.position);
+panelDesafios.malla.rotation.copy(panelEstaciones.malla.rotation);
+panelDesafios.malla.visible = false;
+escena.add(panelDesafios.malla);
 {
   const soportes = new THREE.Mesh(mergeGeometries(soportesPanel), metalPanel);
   soportes.name = 'soportes-paneles';
@@ -895,7 +902,7 @@ preguntas.malla.position.set(0, 1.48, 0.2); // delante de la cara del holograma 
 preguntas.malla.visible = false;
 preguntas.malla.renderOrder = 12;
 escena.add(preguntas.malla);
-const paneles = [panelMotor, panelEstaciones, preguntas];
+const paneles = [panelMotor, panelEstaciones, panelDesafios, preguntas];
 // el panel del atril de partida (T5): sobre la cabeza inclinada del atril de muebles.glb
 let panelAtril = null;
 if (datosAtril) {
@@ -985,6 +992,7 @@ function decirEstacion(n) {
 let alertaAntes = false;
 /** la alerta sale cuando aparece el síntoma (como en la cabina: arranque caliente con ITT > 750; colgado, Ng estancado) */
 function alertaVisible() {
+  if (enDesafio()) return false; // en un desafío la falla no se anuncia: hay que leerla en los instrumentos
   const f = inp.fault;
   if (f === 'none') return false;
   if (f === 'hot') return s.itt > 750;
@@ -1044,6 +1052,297 @@ function abrirPreguntas() {
 }
 function cerrarPreguntas() {
   preguntas.malla.visible = preguntasAbiertas = false;
+}
+
+// ------------------------------------------------------------ los DESAFÍOS (30/11; desafios.js, PLAN_TALLER.md §18)
+// Iván, al usar el taller: «le falta un motivo para seguir jugando… se aprende haciendo, con desafíos, con resolución de tareas y
+// tiempos de respuesta». Un desafío = una tarea con las manos + reloj + estrellas + algo al azar + una marca que mejorar. Acá va lo
+// que lo engancha al taller: la placa (en el pie de las estaciones mientras está abierta), el MARCADOR (el cartel de arriba del
+// motor: el reloj, lo que sigue, cómo salió), el botón verde, que durante la corrida engancha o corta el arrancador y nada más (el
+// combustible lo mete el alumno con la palanca de CONDICIÓN), los sonidos, y en la PC la mirada, que va sola de la placa a las
+// palancas y vuelve (en el casco nunca: ahí el alumno mueve la cabeza).
+const desafio = {pantalla: 'cerrado', des: DESAFIOS[0], nivel: 0, corrida: null, cuenta: 3, tCuenta: 0, resultado: null, record: false, tFin: -9, tVerde: -9, hechos: 0, tAmbar: -9, aviso: null, tPintado: -9};
+let marcasDesafios = leerDesafios();
+let claveDesafios = undefined; // las pruebas usan otra clave: no tocan las marcas del alumno
+let azarDesafio = Math.random; // las pruebas ponen uno que se repite, o las condiciones a mano (forzarDesafio)
+let forzarDesafio = null;
+function enDesafio() {
+  return desafio.pantalla === 'cuenta' || desafio.pantalla === 'corriendo';
+}
+const comaD = (x, d = 1) => x.toFixed(d).replace('.', ',');
+const SONIDO_DESAFIO = {
+  cuenta: () => bip(520, 0.12, 0.25, 'sine'),
+  ya: () => bip(1040, 0.4, 0.3, 'sine'),
+  paso: () => bip(1320, 0.06, 0.16, 'sine'),
+  error: () => bip(170, 0.32, 0.3, 'sawtooth'),
+  ambar: () => bip(740, 0.09, 0.2, 'square'),
+  bien: (n) => [660, 880, 1100, 1320].slice(0, n + 1).forEach((f, i) => setTimeout(() => bip(f, 0.18, 0.26, 'sine'), i * 130)),
+  mal: () => {
+    bip(196, 0.45, 0.3, 'sawtooth');
+    setTimeout(() => bip(147, 0.7, 0.3, 'sawtooth'), 230);
+  },
+};
+/** un pulso en los mandos del casco, si vibran (no se puede probar en la PC) */
+function vibrar(fuerza = 0.6, ms = 90) {
+  const ses = renderer.xr.isPresenting ? renderer.xr.getSession() : null;
+  if (!ses) return;
+  for (const src of ses.inputSources) {
+    try {
+      const h = src.gamepad && src.gamepad.hapticActuators && src.gamepad.hapticActuators[0];
+      if (h && h.pulse) h.pulse(fuerza, ms);
+    } catch {
+      /* no todos los mandos vibran */
+    }
+  }
+}
+// en la PC: adónde mira el alumno en cada momento del desafío (un giro suave; cualquier arrastre del mouse lo corta)
+const VISTA_PLACA = {yaw: 0.874, pitch: -0.165, zoom: 1.35}; // la placa de los desafíos, a la izquierda, de cerca (para leerla)
+/** la vista de juego: que entre ENTERO el panel de instrumentos (su borde derecho queda a 66° del frente) con el cuadrante abajo;
+ * en una ventana ancha entran también el motor y el marcador; en una angosta, lo que dice el marcador lo repite el HUD */
+function vistaJuego() {
+  const hfov = 2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(camara.fov / 2)) * camara.aspect);
+  return {yaw: -clamp(THREE.MathUtils.degToRad(69) - hfov / 2, 0.3, 0.56), pitch: -0.33};
+}
+let miraPC = null;
+let zoomPC = 1; // el acercamiento de la PC: sólo mientras mira la placa
+function mirarPC(v) {
+  miraPC = v && !renderer.xr.isPresenting ? {...v} : null;
+  zoomPC = (miraPC && miraPC.zoom) || 1;
+}
+function pasoMiraPC(dt) {
+  if (Math.abs(camara.zoom - zoomPC) > 0.001) {
+    camara.zoom = Math.abs(camara.zoom - zoomPC) < 0.004 ? zoomPC : camara.zoom + (zoomPC - camara.zoom) * (1 - Math.exp(-dt * 7));
+    camara.updateProjectionMatrix();
+  }
+  if (!miraPC) return;
+  const k = 1 - Math.exp(-dt * 7);
+  const dy = ((((miraPC.yaw - yaw + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+  yaw += dy * k;
+  pitch += (miraPC.pitch - pitch) * k;
+  if (Math.abs(dy) + Math.abs(miraPC.pitch - pitch) < 0.004) miraPC = null;
+}
+function mostrarPlacaDesafios() {
+  const abierta = desafio.pantalla !== 'cerrado';
+  panelDesafios.malla.visible = abierta;
+  panelEstaciones.malla.visible = !abierta;
+  desafio.tPintado = -9; // se pinta en el próximo cuadro
+}
+function abrirDesafios() {
+  pararRecorrido();
+  cerrarPreguntas();
+  if (desafio.pantalla === 'cerrado') desafio.pantalla = 'lista';
+  mostrarPlacaDesafios();
+  // desde lejos (el atril) se salta frente a la mesa; ya en la mesa, en la PC, la mirada va a la placa
+  (renderer.xr.isPresenting ? renderer.xr.getCamera() : camara).getWorldPosition(tmp);
+  if (Math.hypot(tmp.x - INICIO.pos.x, tmp.z - INICIO.pos.z) > 1.6) saltarA('desafios');
+  else mirarPC(VISTA_PLACA);
+}
+function cerrarDesafios() {
+  abandonarDesafio();
+  desafio.pantalla = 'cerrado';
+  mostrarPlacaDesafios();
+  mirarPC(null);
+}
+const nuevaCorrida = () => crearArranque(desafio.des.niveles[desafio.nivel].id, azarDesafio, forzarDesafio);
+function elegirNivel(i) {
+  if (enDesafio() || !desafio.des.niveles[i] || !nivelAbierto(marcasDesafios, desafio.des, i)) return false;
+  desafio.nivel = i;
+  desafio.corrida = nuevaCorrida(); // se crea acá: las instrucciones dicen cómo viene el día
+  desafio.pantalla = 'instrucciones';
+  mirarPC(VISTA_PLACA);
+  return true;
+}
+/** deja el motor parado y las palancas desordenadas, y larga la cuenta: 3, 2, 1, ¡YA! */
+function empezarDesafio() {
+  if (!desafio.corrida || desafio.corrida.estado.fin) desafio.corrida = nuevaCorrida(); // otra vez: otro día, otra batería, otra sorpresa
+  pararRecorrido();
+  cerrarPreguntas();
+  estacion = 0; // el motor entero
+  desdeEstacion = reloj;
+  apagar();
+  Object.assign(inp, desafio.corrida.palancas, {fault: 'none', start: false});
+  autoCL = false;
+  camino.enCurso = false;
+  Object.assign(desafio, {pantalla: 'cuenta', cuenta: 3, tCuenta: 0, resultado: null, record: false, hechos: 0, aviso: null});
+  SONIDO_DESAFIO.cuenta();
+  mirarPC(vistaJuego());
+}
+/** el motor deja de ser del desafío: sin falla, sin las condiciones del día; parar = además se corta (queda parado) */
+function soltarMotorDesafio(parar) {
+  inp.fault = 'none';
+  for (const k of ['crank', 'ngCrank', 'calor', 'pico']) delete inp[k];
+  if (parar) {
+    inp.cl = 0;
+    s.startOn = false;
+  }
+}
+/** se terminó la corrida: se anota, se guarda y sale el resultado */
+function terminarDesafio(r) {
+  const d = desafio;
+  soltarMotorDesafio(r.tipo !== 'ralenti'); // con el arranque logrado el motor queda en ralentí; si no, se para
+  if (r.tipo === 'ralenti') camino.arranco = true; // un arranque a mano vale por el «arranque normal» del curso
+  d.resultado = r;
+  d.tFin = reloj;
+  d.record = anotarResultado(marcasDesafios, d.des.id, d.des.niveles[d.nivel].id, r).record;
+  guardarDesafios(marcasDesafios, claveDesafios);
+  d.pantalla = 'resultado';
+  if (r.estrellas) SONIDO_DESAFIO.bien(r.estrellas);
+  else SONIDO_DESAFIO.mal();
+  vibrar(r.estrellas ? 0.5 : 1, r.estrellas ? 120 : 350);
+  mirarPC(VISTA_PLACA);
+}
+/** deja la corrida a medias: vuelve a las instrucciones, con el motor parado; no cuenta como intento */
+function abandonarDesafio() {
+  if (!enDesafio()) return;
+  desafio.corrida.abandonar();
+  soltarMotorDesafio(true);
+  desafio.corrida = nuevaCorrida();
+  desafio.pantalla = 'instrucciones';
+  mirarPC(VISTA_PLACA);
+}
+function avisarDesafio(texto) {
+  desafio.aviso = {texto, hasta: reloj + 3};
+  SONIDO_DESAFIO.error();
+  vibrar(0.8, 150);
+}
+/** el aviso que hay que mostrar ahora (del taller o de la corrida), o null */
+function avisoDesafio() {
+  const d = desafio;
+  if (d.aviso && reloj < d.aviso.hasta) return d.aviso.texto;
+  const a = d.corrida && d.corrida.estado.aviso;
+  return a && d.corrida.estado.t - a.t < 3.5 ? a.texto : null;
+}
+/** los botones de la mesa (y las teclas Enter y R). Con un desafío abierto, el verde es del desafío */
+function apretarBoton(id) {
+  const b = botones3D[id];
+  if (b) b.hasta = reloj + 0.18;
+  if (botonEnDesafio(id)) return;
+  if (id === 'btnARRANCAR') arrancar();
+  else aRalenti();
+}
+function botonEnDesafio(id) {
+  const d = desafio;
+  const verde = id === 'btnARRANCAR';
+  if (d.pantalla === 'cuenta') return true; // todavía no
+  if (d.pantalla === 'corriendo') {
+    if (!verde) avisarDesafio('EN EL DESAFÍO SE ARRANCA A MANO');
+    else if (reloj - d.tVerde > 0.6) {
+      // (un segundo toque pegado al primero no cuenta: un doble clic cortaría el arrancador recién enganchado)
+      d.tVerde = reloj;
+      const errores = d.corrida.estado.errores;
+      const q = d.corrida.arrancador(s, inp);
+      if (d.corrida.estado.errores > errores) {
+        SONIDO_DESAFIO.error();
+        vibrar(0.8, 150);
+      } else if (q !== 'no') vibrar(0.4, 60);
+    }
+    return true;
+  }
+  if (verde && d.pantalla === 'instrucciones') {
+    empezarDesafio();
+    return true;
+  }
+  if (verde && d.pantalla === 'resultado') {
+    if (reloj - d.tFin > 1.2) empezarDesafio(); // (no en seguida: que un toque de más al final no largue otra corrida)
+    return true;
+  }
+  return false;
+}
+/** cada cuadro: la cuenta regresiva y los sonidos de la corrida (un toque por paso cumplido, el pitido de la ITT en ámbar) */
+function pasoDesafio(dt) {
+  const d = desafio;
+  if (d.pantalla === 'cuenta') {
+    Object.assign(inp, d.corrida.palancas, {start: false}); // hasta el «YA» las palancas quedan como llegaron
+    d.tCuenta += dt;
+    const c = Math.max(0, 3 - Math.floor(d.tCuenta));
+    if (c !== d.cuenta) {
+      d.cuenta = c;
+      if (c > 0) SONIDO_DESAFIO.cuenta();
+    }
+    if (d.tCuenta >= 3) {
+      d.pantalla = 'corriendo';
+      d.tVerde = -9;
+      SONIDO_DESAFIO.ya();
+      vibrar(0.7, 120);
+    }
+  } else if (d.pantalla === 'corriendo') {
+    const hechos = d.corrida.pasos(s, inp).filter((p) => p.hecho).length;
+    if (hechos > d.hechos) SONIDO_DESAFIO.paso();
+    d.hechos = hechos;
+    if (s.lit && s.itt >= LIMITES.ittAmbar && reloj - d.tAmbar > 0.45) {
+      d.tAmbar = reloj;
+      SONIDO_DESAFIO.ambar();
+      vibrar(0.3, 50);
+    }
+  }
+}
+/** lo que pinta la placa de los desafíos */
+function estadoPlacaDesafio(hover) {
+  const d = desafio;
+  return {
+    pantalla: d.pantalla,
+    hover,
+    marcas: marcasDesafios,
+    des: d.des,
+    nivel: d.nivel,
+    condiciones: d.corrida ? d.corrida.condiciones : null,
+    cuenta: d.cuenta,
+    pasos: d.corrida ? d.corrida.pasos(s, inp) : [],
+    resultado: d.resultado,
+    record: d.record,
+    haySiguiente: d.nivel + 1 < d.des.niveles.length && nivelAbierto(marcasDesafios, d.des, d.nivel + 1),
+  };
+}
+/** lo que dice el MARCADOR (el cartel de arriba del motor) mientras hay un desafío abierto, o null */
+function cartelDesafio() {
+  const d = desafio;
+  if (d.pantalla === 'cerrado') return null;
+  if (d.pantalla === 'lista' || !d.corrida) return {titulo: 'DESAFÍOS', texto: 'Elegí un nivel en la placa de la izquierda.'};
+  const n = d.des.niveles[d.nivel];
+  const titulo = `${d.des.titulo} · NIVEL ${d.nivel + 1} · ${n.titulo}${d.corrida.condiciones.dia === 'caluroso' ? ' · DÍA CALUROSO' : ''}`;
+  if (d.pantalla === 'instrucciones') return {titulo, texto: 'Leé la placa de la izquierda y tocá EMPEZAR.', pie: 'TAMBIÉN EMPIEZA CON EL BOTÓN VERDE DE LA MESA'};
+  if (d.pantalla === 'cuenta') return {titulo, texto: 'MANOS A LAS PALANCAS', reloj: String(d.cuenta)};
+  if (d.pantalla === 'corriendo') {
+    const aviso = avisoDesafio();
+    const ambar = s.lit && s.itt >= LIMITES.ittAmbar;
+    const pasos = d.corrida.pasos(s, inp);
+    const i = pasos.findIndex((p) => !p.hecho);
+    return {titulo, texto: aviso || (ambar ? 'ITT EN ÁMBAR' : i < 0 ? '' : `${i + 1} · ${pasos[i].texto}`), reloj: comaD(d.corrida.estado.t), color: aviso ? 'rojo' : ambar ? 'ambar' : null};
+  }
+  const r = d.resultado;
+  return {titulo, texto: r.titulo, estrellas: r.estrellas, color: r.estrellas ? 'verde' : 'rojo', pie: `${r.marca === null ? '' : `${comaD(r.marca)} ${r.unidad} · `}BOTÓN VERDE: OTRA VEZ · EL DETALLE, EN LA PLACA DE LA IZQUIERDA`};
+}
+/** el HUD de la PC con la placa de los desafíos abierta: corto, y en plena corrida repite lo que dice el marcador (el reloj en
+ * grande y lo que sigue), que en una ventana angosta queda fuera de la vista */
+function hudDesafio() {
+  const d = desafio;
+  const v = `<span style="opacity:.7">v${VERSION}</span>`;
+  if (d.pantalla === 'lista' || !d.corrida) return `<b>DESAFÍOS · TALLER DE MOTORES</b> ${v}<br>Elegí un nivel en la placa · J salir`;
+  const n = d.des.niveles[d.nivel];
+  const cab = `<b>DESAFÍO · ${d.des.titulo} · NIVEL ${d.nivel + 1} · ${n.titulo}</b> ${v}<br>`;
+  if (d.pantalla === 'instrucciones') return `${cab}Leé la placa y tocá EMPEZAR (o Enter, o el botón verde de la mesa) · J salir`;
+  const mc = cartelDesafio();
+  if (d.pantalla === 'resultado') return `${cab}<span style="font-size:22px;color:#ffd23f">${'★'.repeat(mc.estrellas)}<span style="opacity:.35">${'★'.repeat(3 - mc.estrellas)}</span></span> <span style="font-weight:bold;color:#fff">${mc.texto}</span><br>Enter o el botón verde: otra vez · J salir`;
+  const r = readout(s);
+  const color = mc.color === 'rojo' ? '#ff8f9b' : mc.color === 'ambar' ? '#ffcf4a' : '#c8e63a';
+  return (
+    `<b>${d.des.titulo} · NIVEL ${d.nivel + 1} · ${n.titulo}</b><br>` +
+    `<span style="font-size:30px;font-weight:bold;color:#fff">${mc.reloj}${d.pantalla === 'corriendo' ? ' s' : ''}</span> &nbsp;<span style="font-size:16px;font-weight:bold;color:${color}">${mc.texto}</span><br>` +
+    `Ng <b>${r.ng.toFixed(1)}</b> % · ITT <b>${r.itt.toFixed(0)}</b> °C${s.startOn ? ' · <b>ARRANCADOR</b>' : ''}<br>POTENCIA ${Math.round(inp.pla * 100)} % · CONDICIÓN ${CL_NAMES[inp.cl]}` +
+    (verAyuda ? '<div id="ayuda">Teclas: ↓ potencia atrás · C condición · Enter arrancador (otra vez: lo corta). Mouse: arrastrar la palanca gris, clic en la roja y en el botón verde.</div>' : '')
+  );
+}
+function accionDesafio(id) {
+  const d = desafio;
+  if (id === 'des_abandonar') abandonarDesafio();
+  else if (enDesafio()) return;
+  else if (id === 'des_salir') cerrarDesafios();
+  else if (id.startsWith('des_n_')) elegirNivel(+id.slice(6));
+  else if (id === 'des_empezar' || id === 'des_otra') empezarDesafio();
+  else if (id === 'des_volver' || id === 'des_lista') {
+    d.pantalla = 'lista';
+    mirarPC(VISTA_PLACA);
+  } else if (id === 'des_sig') elegirNivel(d.nivel + 1);
 }
 
 // ------------------------------------------------------------ las palancas 3D ↔ las entradas del motor
@@ -1127,7 +1426,10 @@ function accionar(a) {
     const e = preguntas.estado;
     if (e.pregunta >= QUIZ.length) camino.preguntas = Math.max(camino.preguntas ?? 0, e.puntaje);
     if (cerro) avisarCursoCompleto(); // si con las preguntas del motor quedó hecho todo el curso, sale el resumen
-  } else if (a.tipo === 'panel' && a.id.startsWith('f_')) ponerFalla(a.id.slice(2));
+  } else if (a.tipo === 'panel' && a.id.startsWith('f_')) {
+    if (enDesafio()) avisarDesafio('EN EL DESAFÍO LAS FALLAS NO SE ELIGEN');
+    else ponerFalla(a.id.slice(2));
+  }
   else if (a.tipo === 'panel' && /^st\d$/.test(a.id)) ponerEstacion(+a.id.slice(2));
   else if (a.id === 'v_corte') corte = true;
   else if (a.id === 'v_completo') corte = false;
@@ -1135,6 +1437,8 @@ function accionar(a) {
   else if (a.id === 'v_recorrido') recorrido.activo ? pararRecorrido() : iniciarRecorrido();
   else if (a.id === 'v_preguntas') preguntasAbiertas ? cerrarPreguntas() : abrirPreguntas();
   else if (a.id === 'v_mesa' || a.id === 'v_real') ponerPresentacion(a.id === 'v_real' ? 'real' : 'mesa');
+  else if (a.id === 'desafios' || a.id === 'v_desafios') abrirDesafios();
+  else if (a.id.startsWith('des_')) accionDesafio(a.id);
   else if (a.id === 'recorrer') saltarAPunto(primerPendiente()); // el curso sigue por la primera lección que no está hecha
   else if (a.id === 'ir_at802') saltarAPunto(0);
   else if (a.id === 'fam_avance' || a.id === 'resumen') resumenAbierto ? cerrarResumen() : abrirResumen();
@@ -1168,13 +1472,11 @@ function accionar(a) {
     return true;
   }
   else if (a.id.startsWith('ir_')) saltarA(a.id.slice(3));
-  else if (a.tipo === 'boton') {
-    const b = botones3D[a.id];
-    b.hasta = reloj + 0.18;
-    if (a.id === 'btnARRANCAR') arrancar();
-    else aRalenti();
-  } else if (a.tipo === 'palanca' && a.id === 'levCL') {
-    inp.cl = (inp.cl + 1) % 3; // un toque en la condición la pasa a la muesca siguiente (en VR se agarra con el grip)
+  else if (a.tipo === 'boton') apretarBoton(a.id);
+  else if (a.tipo === 'palanca' && a.id === 'levCL') {
+    // un toque en la condición la pasa a la muesca siguiente (en VR se agarra con el grip); en un desafío va de corte a ralentí
+    // bajo y vuelve: cortar el combustible tiene que ser un solo toque
+    inp.cl = desafio.pantalla === 'corriendo' ? (inp.cl ? 0 : 1) : (inp.cl + 1) % 3;
     autoCL = false;
   } else return false;
   return true;
@@ -1182,23 +1484,28 @@ function accionar(a) {
 
 // ------------------------------------------------------------ teclado y mouse (PC)
 const teclas = {};
-const AYUDA = 'WASD caminar · arrastrar = mirar · arrastrar una palanca = moverla · clic en botones y paneles · rueda = tamaño del holograma · Shift + arrastrar = girarlo · ↑↓ potencia · ←→ hélice · C condición · Enter arrancar · R a ralentí · G falla siguiente · 1–8 estación (0 todas) · K corte · L flujo · T recorrido · P preguntas · E tamaño real · M a la mesa · H ayuda';
+const AYUDA = 'WASD caminar · arrastrar = mirar · arrastrar una palanca = moverla · clic en botones y paneles · rueda = tamaño del holograma · Shift + arrastrar = girarlo · ↑↓ potencia · ←→ hélice · C condición · Enter arrancar · R a ralentí · G falla siguiente · 1–8 estación (0 todas) · K corte · L flujo · T recorrido · P preguntas · E tamaño real · M a la mesa · J desafíos · H ayuda';
 let verAyuda = true;
 addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   teclas[k] = true;
+  if (k === 'j') return desafio.pantalla === 'cerrado' ? abrirDesafios() : cerrarDesafios();
+  if (enDesafio() && (k === 't' || k === 'p')) return; // en plena corrida, ni el recorrido ni las preguntas
   if (k === 't') return recorrido.activo ? pararRecorrido() : iniciarRecorrido();
   if (k === 'p') return preguntasAbiertas ? cerrarPreguntas() : abrirPreguntas();
   if (k === 'm') return ponerPresentacion('mesa');
   if (k === 'e') return ponerPresentacion('real');
   if (recorrido.activo && ['c', 'enter', 'r', 'g', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) pararRecorrido();
   if (k === 'c') {
-    inp.cl = (inp.cl + 1) % 3;
+    inp.cl = desafio.pantalla === 'corriendo' ? (inp.cl ? 0 : 1) : (inp.cl + 1) % 3; // en un desafío: corte ↔ ralentí bajo
     autoCL = false;
-  } else if (k === 'enter') arrancar();
-  else if (k === 'r') aRalenti();
-  else if (k === 'g') ponerFalla(FAULT_KEYS[(FAULT_KEYS.indexOf(inp.fault) + 1) % FAULT_KEYS.length]);
+  } else if (k === 'enter') apretarBoton('btnARRANCAR');
+  else if (k === 'r') apretarBoton('btnRALENTI');
+  else if (k === 'g') {
+    if (enDesafio()) avisarDesafio('EN EL DESAFÍO LAS FALLAS NO SE ELIGEN');
+    else ponerFalla(FAULT_KEYS[(FAULT_KEYS.indexOf(inp.fault) + 1) % FAULT_KEYS.length]);
+  }
   else if (k >= '1' && k <= '8') ponerEstacion(+k);
   else if (k === '0') {
     estacion = 0;
@@ -1294,6 +1601,8 @@ renderer.domElement.addEventListener('pointermove', (e) => {
     arrastre.y = e.clientY;
     return;
   }
+  miraPC = null; // el alumno mira adonde quiere
+  zoomPC = 1;
   yaw -= (e.clientX - arrastre.x) * 0.0045;
   pitch = clamp(pitch - (e.clientY - arrastre.y) * 0.0045, -1.45, 1.45);
   arrastre.x = e.clientX;
@@ -1582,6 +1891,7 @@ renderer.xr.addEventListener('sessionend', () => {
 const DESTINOS = {
   partida: {x: 0, z: 39.95, yaw: 0, pitch: -0.52}, // a 0,95 m del atril: el panel entero entre 18° y 42° hacia abajo
   mesa: {x: INICIO.pos.x, z: INICIO.pos.z, yaw: INICIO.yaw, pitch: INICIO.pitch},
+  desafios: {x: INICIO.pos.x, z: INICIO.pos.z, yaw: INICIO.yaw, pitch: INICIO.pitch, yawPC: VISTA_PLACA.yaw, pitchPC: VISTA_PLACA.pitch, zoomPC: VISTA_PLACA.zoom}, // la mesa; en la PC, mirando a la placa de los desafíos
   at802: {x: -10, z: 37.5, yaw: 0, pitch: -0.12},
   cessna: {x: 9, z: 35.5, yaw: 0, pitch: -0.12},
   bancos: {x: 10.2, z: -12.4, yaw: 0, pitch: -0.1},
@@ -1609,8 +1919,10 @@ function ponerEn(d) {
     jugador.position.set(d.x - (hx * c + hz * s_), 0, d.z - (-hx * s_ + hz * c));
   } else {
     jugador.position.set(d.x, 0, d.z);
-    yaw = d.yaw;
-    pitch = d.pitch;
+    yaw = d.yawPC ?? d.yaw;
+    pitch = d.pitchPC ?? d.pitch;
+    miraPC = null;
+    zoomPC = d.zoomPC || 1;
   }
 }
 /** salta a la marca del piso del punto i del recorrido del avión, mirando a su parte */
@@ -2544,7 +2856,7 @@ function pasoSalto(dt) {
     cerrarResumen();
     ponerEn(salto.d);
     salto.movido = true;
-    if (salto.d === DESTINOS.mesa) aparicion = 0; // al llegar frente al motor, el holograma aparece de a poco (reserva de la T11)
+    if (salto.d === DESTINOS.mesa || salto.d === DESTINOS.desafios) aparicion = 0; // al llegar frente al motor, el holograma aparece de a poco (reserva de la T11)
   }
   const t = salto.t;
   fundido.material.opacity = t < 0.25 ? t / 0.25 : t < 0.35 ? 1 : Math.max(0, 1 - (t - 0.35) / 0.3);
@@ -4405,6 +4717,281 @@ function probarPiloto() {
   return {pruebas: res.length, fallaron: res.filter((r) => !r.ok).length, detalle: res, camino: resumen};
 }
 
+// ------------------------------------------------------------ prueba de los DESAFÍOS (30/11)
+/** el desafío del arranque de punta a punta, con el gatillo simulado en la placa y en el botón verde: la lista y los niveles
+ * cerrados, la cuenta, un arranque a mano, los errores, la batería que no alcanza, las sorpresas con su tiempo de respuesta, lo que
+ * queda bloqueado durante la corrida, abandonar, las marcas guardadas. Usa otra clave: no toca las marcas del alumno */
+function probarDesafios() {
+  const res = [];
+  const ok = (prueba, cond, dato) => res.push({prueba, ok: !!cond, dato});
+  const antes = {pos: jugador.position.clone(), yaw, pitch, camino: guardarCamino(), s: {...s}, inp: {...inp}, autoCL, estacion, voz: audio.vozOn, marcas: marcasDesafios, clave: claveDesafios, azar: azarDesafio, forzar: forzarDesafio, desafio: {...desafio}};
+  audio.vozOn = false; // ni voz ni pitidos
+  claveDesafios = 'aurav_taller_desafios_prueba';
+  marcasDesafios = {};
+  azarDesafio = azarDe(20261130);
+  forzarDesafio = null;
+  cerrarPieza();
+  cerrarResumen();
+  pararRecorrido();
+  cerrarPreguntas();
+  if (panelVR.visible) panelVR.ocultar();
+  desafio.pantalla = 'cerrado';
+  mostrarPlacaDesafios();
+  const lejos = new THREE.Vector3(0, -5, 0);
+  const saltar = () => {
+    avanzar(0.3);
+    avanzar(0.4);
+    avanzar(1 / 60);
+  };
+  const gatillo = (panel, id) => {
+    const c = panel.centro(id);
+    if (!c) return false;
+    gatilloEn(manos[1], c, new THREE.Vector3(0, 0, 1).applyQuaternion(panel.malla.getWorldQuaternion(new THREE.Quaternion())));
+    ponerMano(manos[1], lejos);
+    avanzar(1 / 60);
+    return true;
+  };
+  /** el gatillo en un botón de la mesa */
+  const boton = (id) => {
+    const b = botones3D[id];
+    if (!b) return accionar({tipo: 'boton', id});
+    b.malla.geometry.computeBoundingSphere();
+    gatilloEn(manos[1], b.malla.localToWorld(b.malla.geometry.boundingSphere.center.clone()), new THREE.Vector3(0, 0.7, 0.7).normalize());
+    ponerMano(manos[1], lejos);
+    return true;
+  };
+  const tecla = (key) => {
+    dispatchEvent(new KeyboardEvent('keydown', {key}));
+    dispatchEvent(new KeyboardEvent('keyup', {key}));
+  };
+  /** adelanta el juego t segundos, de a un cuadro; corta cuando se cumple `hasta` */
+  const correr = (t, hasta = null) => {
+    for (let i = 0; i < Math.round(t * 60); i++) {
+      avanzar(1 / 60);
+      if (hasta && hasta()) return true;
+    }
+    return !hasta;
+  };
+  const enPosicion = () => {
+    inp.pla = 0;
+    inp.cl = 0;
+  };
+  const corriendo = () => desafio.pantalla === 'corriendo';
+  const conResultado = () => desafio.pantalla === 'resultado';
+  /** una corrida entera de un nivel, con las condiciones puestas a mano; `alumno(e)` se llama en cada cuadro */
+  const jugar = (nivel, forzar, alumno, max = 60) => {
+    forzarDesafio = forzar;
+    desafio.nivel = nivel;
+    desafio.corrida = nuevaCorrida();
+    desafio.pantalla = 'instrucciones';
+    empezarDesafio();
+    correr(3.2, corriendo);
+    enPosicion();
+    accionar({tipo: 'boton', id: 'btnARRANCAR'});
+    correr(max, () => {
+      if (corriendo()) alumno(desafio.corrida.estado);
+      return !corriendo();
+    });
+    forzarDesafio = null;
+    avanzar(1 / 60);
+    return desafio.resultado;
+  };
+  const resumir = (r) => r && {tipo: r.tipo, estrellas: r.estrellas, tiempo: +r.tiempo.toFixed(2), reaccion: r.reaccion === null ? null : +r.reaccion.toFixed(2), titulo: r.titulo};
+
+  // 1) el botón del atril lleva frente a la mesa y abre la lista
+  saltarA('partida');
+  saltar();
+  const delAtril = panelAtril ? gatillo(panelAtril, 'desafios') : (accionar({tipo: 'panel', id: 'desafios'}), true);
+  saltar();
+  correr(0.25);
+  const enMesa = Math.hypot(jugador.position.x - INICIO.pos.x, jugador.position.z - INICIO.pos.z) < 0.01;
+  ok('el botón DESAFÍOS del atril lleva frente a la mesa y abre la lista, en el lugar de las estaciones', delAtril && enMesa && desafio.pantalla === 'lista' && panelDesafios.malla.visible && !panelEstaciones.malla.visible, {pantalla: desafio.pantalla, jugador: jugador.position.toArray().map((x) => +x.toFixed(2))});
+
+  // 2) la placa se ve entera desde el lugar del alumno
+  {
+    const ojo = new THREE.Vector3(INICIO.pos.x, ALTURA_OJOS, INICIO.pos.z);
+    const m = panelDesafios.malla;
+    m.updateWorldMatrix(true, false);
+    const a = panelDesafios.ancho / 2 - 0.01;
+    const h = panelDesafios.alto / 2 - 0.01;
+    const blancos = [
+      ['centro', m.localToWorld(new THREE.Vector3(0, 0, 0))],
+      ['arriba izq.', m.localToWorld(new THREE.Vector3(-a, h, 0))],
+      ['arriba der.', m.localToWorld(new THREE.Vector3(a, h, 0))],
+      ['abajo izq.', m.localToWorld(new THREE.Vector3(-a, -h, 0))],
+      ['abajo der.', m.localToWorld(new THREE.Vector3(a, -h, 0))],
+    ];
+    for (const b of panelDesafios.botones) blancos.push([b.id, panelDesafios.centro(b.id)]);
+    const tapados = blancos.filter(([, w]) => rayosDesdeElOjo(w, m, ojo).some((r) => r !== 'libre')).map(([k]) => k);
+    ok('la placa se ve entera desde el lugar del alumno (rayos desde el ojo, con la cabeza corrida, a las esquinas, al centro y a cada botón)', tapados.length === 0, tapados);
+  }
+
+  // 3) de entrada sólo está abierto el nivel 1
+  const deLista = panelDesafios.botones.map((b) => b.id);
+  ok('de entrada sólo está abierto el nivel 1', deLista.includes('des_n_0') && !deLista.includes('des_n_1') && !deLista.includes('des_n_2') && deLista.includes('des_salir'), deLista);
+
+  // 4) nivel 1: las instrucciones, EMPEZAR y la cuenta
+  gatillo(panelDesafios, 'des_n_0');
+  correr(0.25);
+  const enInstrucciones = desafio.pantalla === 'instrucciones';
+  gatillo(panelDesafios, 'des_empezar');
+  const pal = {...desafio.corrida.palancas};
+  correr(0.25);
+  const enCuenta = desafio.pantalla === 'cuenta';
+  enPosicion(); // el alumno las acomoda antes de tiempo…
+  boton('btnARRANCAR'); // …y aprieta el botón verde
+  correr(0.5);
+  const quieto = !s.startOn && s.ng < 0.01 && inp.pla === pal.pla && inp.cl === pal.cl;
+  correr(3.2, corriendo);
+  ok('nivel 1: instrucciones, EMPEZAR y la cuenta de 3 s, con el motor parado y las palancas desordenadas; hasta el «YA» ni las palancas ni el botón verde cuentan', enInstrucciones && enCuenta && quieto && corriendo() && !s.lit && s.ng < 0.01 && (pal.pla > 0.05 || pal.cl > 0), {palancas: pal});
+
+  // 5) el botón verde con las palancas fuera de lugar
+  boton('btnARRANCAR');
+  avanzar(1 / 60);
+  const marcador = cartelDesafio();
+  ok('el botón verde con las palancas fuera de lugar no engancha el arrancador: es un error y el marcador avisa en rojo', !s.startOn && desafio.corrida.estado.errores === 1 && marcador.color === 'rojo' && /POTENCIA ATRÁS/.test(marcador.texto), {marcador: marcador.texto});
+
+  // 6) el arranque a mano: palancas en su lugar, botón verde, y el combustible lo mete el alumno
+  correr(0.7);
+  enPosicion();
+  boton('btnARRANCAR');
+  avanzar(1 / 60);
+  const giro = s.startOn;
+  const solo = correr(8, () => s.ng >= 15) && inp.cl === 0 && !s.lit; // nadie mete el combustible por él
+  inp.cl = 1;
+  correr(25, conResultado);
+  const r1 = desafio.resultado;
+  correr(0.25);
+  const marcadorFin = cartelDesafio();
+  ok('un arranque a mano termina con el motor en ralentí, con estrellas (una menos por el error) y el resultado en el marcador', giro && solo && r1 && r1.tipo === 'ralenti' && r1.estrellas === 2 && s.lit && s.ng > 57 && marcadorFin.estrellas === 2 && marcadorFin.color === 'verde' && camino.arranco, resumir(r1));
+
+  // 7) queda anotado y guardado, se abre el nivel 2, y el botón verde larga otra (no en seguida)
+  const guardado = leerDesafios(claveDesafios)['arranque.limpio'];
+  boton('btnARRANCAR');
+  const pronto = desafio.pantalla;
+  correr(1.3);
+  boton('btnARRANCAR');
+  avanzar(1 / 60);
+  ok('queda anotado y guardado en el aparato, se abre el nivel 2 (el 3 no), y el botón verde larga otra corrida, recién pasado un segundo', guardado && guardado.estrellas === 2 && guardado.intentos === 1 && nivelAbierto(marcasDesafios, desafio.des, 1) && !nivelAbierto(marcasDesafios, desafio.des, 2) && pronto === 'resultado' && desafio.pantalla === 'cuenta' && !s.lit && s.ng < 0.01, {guardado, pronto, ahora: desafio.pantalla});
+
+  // 8) la segunda, limpia y más rápida: tres estrellas y mejor marca
+  correr(3.2, corriendo);
+  enPosicion();
+  boton('btnARRANCAR');
+  correr(8, () => s.ng >= 13);
+  inp.cl = 1;
+  correr(25, conResultado);
+  const r2 = desafio.resultado;
+  correr(0.25);
+  const botonesFin = panelDesafios.botones.map((b) => b.id);
+  ok('la segunda, sin errores y más rápida: tres estrellas, nueva mejor marca, y la placa ofrece el nivel siguiente', r2 && r2.tipo === 'ralenti' && r2.estrellas === 3 && desafio.record && marcasDesafios['arranque.limpio'].estrellas === 3 && marcasDesafios['arranque.limpio'].intentos === 2 && botonesFin.includes('des_sig') && botonesFin.includes('des_otra'), {...resumir(r2), record: desafio.record, botones: botonesFin});
+
+  // 9) el combustible antes de tiempo
+  let alerto = false;
+  const r3 = jugar(0, null, (e) => {
+    if (alertaVisible()) alerto = true;
+    if (e.tLuz === null && s.ng >= 6) inp.cl = 1;
+  });
+  ok('el combustible antes de 12 % de Ng: arranque caliente, ITT en rojo y cero estrellas; la falla no se anuncia (hay que leerla en los instrumentos) y al terminar el motor queda parado y sin falla', r3 && r3.tipo === 'turbina' && r3.estrellas === 0 && !alerto && inp.fault === 'none' && inp.cl === 0 && !s.lit && inp.calor === undefined, resumir(r3));
+
+  // 10) la batería que no alcanza: hay que cortar el arrancador
+  const r4 = jugar(1, {bateria: 'agotada', crank: 0.5, ngCrank: 10}, (e) => {
+    if (e.tTope !== null && e.t - e.tTope >= 2 && s.startOn) accionar({tipo: 'boton', id: 'btnARRANCAR'});
+  });
+  ok('nivel 2, batería agotada: el Ng no llega a 12 % y lo que vale es cortar el arrancador; se mide cuánto tardó', r4 && r4.tipo === 'aborto_bateria' && r4.estrellas === 3 && Math.abs(r4.reaccion - 2) < 0.15, resumir(r4));
+
+  // 11) las sorpresas, con su tiempo de respuesta
+  const conCorte = (seg) => (e) => {
+    if (e.tLuz === null) {
+      if (s.ng >= 13) inp.cl = 1;
+    } else if (e.t - e.tLuz >= seg) inp.cl = 0;
+  };
+  const r5 = jugar(2, {sorpresa: 'hot'}, conCorte(1.2));
+  const r6 = jugar(2, {sorpresa: 'hung'}, conCorte(3));
+  const r7 = jugar(2, {sorpresa: 'ninguna'}, conCorte(2));
+  ok('nivel 3: arranque caliente y arranque colgado bien cortados dan estrellas por tiempo de respuesta; cortar uno bueno, ninguna', r5 && r5.tipo === 'aborto_hot' && r5.estrellas === 3 && Math.abs(r5.reaccion - 0.7) < 0.15 && r6 && r6.tipo === 'aborto_hung' && r6.estrellas === 3 && Math.abs(r6.reaccion - 1.5) < 0.15 && r7 && r7.tipo === 'aborto_sin_motivo' && r7.estrellas === 0, [resumir(r5), resumir(r6), resumir(r7)]);
+
+  // 12) lo que no anda durante la corrida, y las teclas de la PC
+  desafio.nivel = 0;
+  desafio.corrida = nuevaCorrida();
+  desafio.pantalla = 'instrucciones';
+  correr(0.25);
+  gatillo(panelDesafios, 'des_empezar');
+  correr(3.2, corriendo);
+  boton('btnRALENTI');
+  const sinRalenti = !s.lit && s.ng < 1;
+  gatillo(panelMotor, 'f_hot');
+  const sinFalla = inp.fault === 'none';
+  for (const k of ['r', 'g', 't', 'p']) tecla(k);
+  const sinTeclas = !s.lit && inp.fault === 'none' && !recorrido.activo && !preguntasAbiertas;
+  enPosicion();
+  tecla('c');
+  const c1 = inp.cl;
+  tecla('c');
+  const c0 = inp.cl;
+  correr(0.7);
+  tecla('Enter');
+  avanzar(1 / 60);
+  ok('durante la corrida no andan A RALENTÍ, las fallas del panel ni las teclas R, G, T y P; la C va de corte a ralentí bajo y vuelve; Enter es el botón verde', sinRalenti && sinFalla && sinTeclas && c1 === 1 && c0 === 0 && s.startOn, {sinRalenti, sinFalla, sinTeclas, c1, c0, arrancador: s.startOn});
+
+  // 13) ABANDONAR
+  const intentos = marcasDesafios['arranque.limpio'].intentos;
+  correr(0.25);
+  const abandono = gatillo(panelDesafios, 'des_abandonar');
+  correr(0.25);
+  ok('ABANDONAR vuelve a las instrucciones con el motor parado, y no cuenta como intento', abandono && desafio.pantalla === 'instrucciones' && !s.startOn && inp.cl === 0 && marcasDesafios['arranque.limpio'].intentos === intentos, {pantalla: desafio.pantalla});
+
+  // 14) si el alumno se va de la mesa, la corrida se abandona sola
+  empezarDesafio();
+  correr(3.2, corriendo);
+  jugador.position.set(INICIO.pos.x + 6, 0, INICIO.pos.z + 3);
+  avanzar(1 / 60);
+  avanzar(1 / 60);
+  const seFue = desafio.pantalla;
+  ponerEn(DESTINOS.mesa);
+  avanzar(1 / 60);
+  ok('si el alumno se va de la mesa en plena corrida, se abandona sola', seFue === 'instrucciones', {pantalla: seFue});
+
+  // 15) salir y volver a entrar
+  desafio.pantalla = 'lista';
+  correr(0.25);
+  const deLista2 = panelDesafios.botones.map((b) => b.id);
+  gatillo(panelDesafios, 'des_salir');
+  correr(0.25);
+  const cerrada = desafio.pantalla === 'cerrado' && panelEstaciones.malla.visible && !panelDesafios.malla.visible;
+  gatillo(panelEstaciones, 'v_desafios');
+  correr(0.25);
+  ok('con estrellas en el 1 y en el 2 la lista abre los tres niveles; VOLVER A LAS ESTACIONES devuelve su placa, y el botón DESAFÍOS de esa placa la abre de nuevo', deLista2.includes('des_n_1') && deLista2.includes('des_n_2') && cerrada && desafio.pantalla === 'lista' && panelDesafios.malla.visible, {lista: deLista2, cerrada, ahora: desafio.pantalla});
+
+  // 16) el atril dice cuántas estrellas lleva
+  const delAtrilB = panelAtril ? panelAtril.botones.find((b) => b.id === 'desafios') : null;
+  ok('el botón del atril dice cuántas estrellas lleva', !delAtrilB || new RegExp(`Llevás ${estrellasTotales(marcasDesafios)} de ${estrellasPosibles()} estrellas`).test(delAtrilB.sub), delAtrilB && delAtrilB.sub);
+
+  // dejar todo como estaba
+  borrarDesafios(claveDesafios);
+  claveDesafios = antes.clave;
+  marcasDesafios = antes.marcas;
+  azarDesafio = antes.azar;
+  forzarDesafio = antes.forzar;
+  soltarMotorDesafio(false);
+  Object.assign(desafio, antes.desafio);
+  mostrarPlacaDesafios();
+  s = {...antes.s};
+  for (const k of Object.keys(inp)) delete inp[k];
+  Object.assign(inp, antes.inp);
+  autoCL = antes.autoCL;
+  estacion = antes.estacion;
+  restaurarCamino(antes.camino);
+  jugador.position.copy(antes.pos);
+  yaw = antes.yaw;
+  pitch = antes.pitch;
+  mirarPC(null);
+  for (const c of manos) ponerMano(c, lejos);
+  audio.vozOn = antes.voz;
+  avanzar(1 / 60);
+  return {pruebas: res.length, fallaron: res.filter((r) => !r.ok).length, detalle: res};
+}
+
 // ------------------------------------------------------------ HUD (PC) y leyenda
 document.getElementById('leyenda-texto').textContent = LEGEND;
 const hud = document.getElementById('hud');
@@ -4414,6 +5001,12 @@ function pintarHUD() {
   // HUD, y lo que el HUD dice es del motor (encontrado el 21/11 con clics de verdad: el panel de la hélice quedaba tapado)
   hud.style.visibility = piezaAbierta || resumenAbierto ? 'hidden' : ''; // (y con el resumen del curso abierto: lo taparía)
   if (piezaAbierta || resumenAbierto) return;
+  hud.style.background = desafio.pantalla !== 'cerrado' ? 'rgba(8, 36, 64, .96)' : ''; // opaco: detrás puede quedar el marcador
+  hud.style.maxWidth = enDesafio() ? '400px' : ''; // angosto en plena corrida: a su derecha van los instrumentos
+  if (desafio.pantalla !== 'cerrado') {
+    hud.innerHTML = hudDesafio();
+    return;
+  }
   const r = readout(s);
   const st = STATIONS.find((x) => x.n === estacion);
   const f = FAULTS[inp.fault];
@@ -4450,6 +5043,7 @@ function avanzar(dt) {
     if (teclas.arrowright) inp.prop = clamp(inp.prop + v, 0, 1);
     if (teclas.arrowleft) inp.prop = clamp(inp.prop - v, 0, 1);
     caminar(dt, (teclas.d ? 1 : 0) - (teclas.a ? 1 : 0), (teclas.s ? 1 : 0) - (teclas.w ? 1 : 0));
+    pasoMiraPC(dt);
     camPC();
   } else {
     leerJoysticks(dt);
@@ -4463,6 +5057,7 @@ function avanzar(dt) {
   // lo chico del puesto de trabajo (palancas, botones, lámparas, rótulos, las piezas del banco) no se dibuja a más de 14 m: de
   // lejos no se ve y son 22 llamadas en la peor vista (T11)
   const lejosDelPuesto = Math.hypot(tmp.x, tmp.z) > 14;
+  if (enDesafio() && Math.hypot(tmp.x - INICIO.pos.x, tmp.z - INICIO.pos.z) > 3.5) abandonarDesafio(); // se fue de la mesa en plena corrida
   for (const o of detallesLejos) if (o !== (ubicar.pieza || null)) o.visible = !lejosDelPuesto;
   if (piezaAbierta) {
     piezaAbierta.actualizar(dt, reloj);
@@ -4481,14 +5076,21 @@ function avanzar(dt) {
   if (enCapo) ponerEnCapo();
   else if (!poseManual && !agarreHolo.length) seguirPose(metaTour ? {...metaTour, escala: clamp(metaTour.escala, ...PRES().escalaTour)} : POSE_BASE, dt);
   sincronizarPalancas(dt);
+  pasoDesafio(dt);
   acum = Math.min(acum + dt, 0.25);
   while (acum >= PASO) {
     if (autoCL && s.startOn && s.ng >= 12 && inp.cl === 0) {
       inp.cl = 1;
       autoCL = false;
     }
+    const corrida = desafio.pantalla === 'corriendo' ? desafio.corrida : null; // en un desafío, el arrancador y el día son los suyos
+    if (corrida) corrida.entradas(inp);
     step(s, inp, PASO);
     inp.start = false;
+    if (corrida) {
+      const fin = corrida.paso(PASO, s, inp);
+      if (fin) terminarDesafio(fin);
+    }
     acum -= PASO;
   }
   const alertaAhora = alertaVisible();
@@ -4552,19 +5154,27 @@ function avanzar(dt) {
     puntoDicho = fam.activo;
     if (puntoDicho >= 0 && !piezaAbierta) decirCurso(PUNTOS_AVION[puntoDicho].texto); // la frase de la tarjeta, al llegar
   }
+  let pintoInstrumentos = false;
   if (panelT <= 0) {
     panelT = 0.1;
-    panelMotor.actualizar({r: readout(s), fault: inp.fault, hover});
+    pintoInstrumentos = true;
+    panelMotor.actualizar({r: readout(s), fault: enDesafio() ? 'none' : inp.fault, hover}); // en un desafío la falla no se muestra
     panelEstaciones.actualizar({estacion, corte, flujo: !!flujo, recorrido: recorrido.activo, hover, presentacion});
     if (panelAtril) {
       const filas = filasCurso();
       const hechas = filas.filter((f) => f.hecha).length;
-      panelAtril.actualizar({hover, curso: {hechas, total: filas.length, sigue: PUNTOS_AVION[primerPendiente()].titulo, empezado: filas.some((f) => f.empezada)}});
+      panelAtril.actualizar({hover, curso: {hechas, total: filas.length, sigue: PUNTOS_AVION[primerPendiente()].titulo, empezado: filas.some((f) => f.empezada)}, desafios: {estrellas: estrellasTotales(marcasDesafios), posibles: estrellasPosibles()}});
     }
     if (preguntasAbiertas) preguntas.pasarPor(hover && hover.startsWith('q_') ? hover : null);
   }
+  // la placa de los desafíos, en otro cuadro que los instrumentos (dos texturas grandes en el mismo cuadro se sienten en el casco);
+  // si los cuadros vienen tan lentos que siempre coinciden, se pinta igual
+  if (desafio.pantalla !== 'cerrado' && reloj - desafio.tPintado >= (pintoInstrumentos ? 0.3 : 0.1)) {
+    desafio.tPintado = reloj;
+    panelDesafios.pintar(estadoPlacaDesafio(hover));
+  }
   const st = STATIONS.find((x) => x.n === estacion);
-  cartel.actualizar({estacion: preguntasAbiertas || mecanico.activo ? null : st || null, alerta: !preguntasAbiertas && alertaVisible() ? FAULTS[inp.fault] : null, tarea: tareaCartel() || avisoParado()});
+  cartel.actualizar({estacion: preguntasAbiertas || mecanico.activo ? null : st || null, alerta: !preguntasAbiertas && alertaVisible() ? FAULTS[inp.fault] : null, tarea: tareaCartel() || avisoParado(), desafio: cartelDesafio()});
   // las llamadas de la estación (aparecen de a poco, como en el escritorio) y el holograma atenuado mientras están las preguntas o
   // con la cabeza adentro
   llamadas.actualizar(preguntasAbiertas ? null : st || null, estacion ? ss(0.8, 1.3, since) : 0, eng.root, renderer.xr.isPresenting ? renderer.xr.getCamera() : camara, PRES().centro, PRES().llamadas);
@@ -4784,6 +5394,26 @@ window.__taller = {
   rayosDesdeElOjo,
   /** los mandos de VR simulados: grip en las palancas, gatillo en paneles, mesa y pausa, el holograma con una y dos manos */
   probarMandos,
+  /** los DESAFÍOS (30/11): desafios(true|false) abre o cierra la placa; `desafio` dice cómo va; jugarDesafio(nivel, forzar) larga
+   * una corrida del nivel 0, 1 o 2, con las condiciones a mano si se quiere: {sorpresa: 'hot'|'hung'|'ninguna'},
+   * {bateria: 'agotada', crank: 0.5, ngCrank: 10}, {dia: 'caluroso', calor: 60}; probarDesafios() = la prueba de punta a punta */
+  desafios: (v = true) => (v ? abrirDesafios() : cerrarDesafios()),
+  get desafio() {
+    const c = desafio.corrida;
+    return {pantalla: desafio.pantalla, nivel: desafio.nivel, cuenta: desafio.cuenta, condiciones: c && {...c.condiciones}, palancas: c && {...c.palancas}, estado: c && {...c.estado}, resultado: desafio.resultado, record: desafio.record, marcas: JSON.parse(JSON.stringify(marcasDesafios)), marcador: cartelDesafio()};
+  },
+  jugarDesafio(nivel = 0, forzar = null) {
+    if (desafio.pantalla === 'cerrado') abrirDesafios();
+    abandonarDesafio();
+    forzarDesafio = forzar;
+    desafio.nivel = nivel;
+    desafio.corrida = nuevaCorrida();
+    forzarDesafio = null;
+    empezarDesafio();
+    return {...desafio.corrida.condiciones};
+  },
+  panelDesafios,
+  probarDesafios,
   /** salto con fundido: 'partida', 'mesa', 'at802', 'cessna', 'bancos', 'oficina' */
   saltar: saltarA,
   /** la pieza del avión abierta en holograma (o null); alternarPieza('helice') la abre o la cierra */
