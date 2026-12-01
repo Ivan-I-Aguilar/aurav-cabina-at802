@@ -19,6 +19,15 @@ export const DESAFIOS = [
     id: 'arranque',
     titulo: 'EL ARRANQUE',
     bajada: 'Arrancá la turbina a mano, sin pasarte de temperatura.',
+    cuenta: ['MANOS A LAS PALANCAS', 'El motor está parado y las palancas, desordenadas.'],
+    mandosTitulo: 'LLEGAN DESORDENADOS',
+    // los mandos, con el color con que se ven en la mesa
+    mandos: [
+      ['#2f9e5b', 'BOTÓN VERDE: el arrancador (otra vez: lo corta)'],
+      ['#5b6570', 'POTENCIA, la palanca gris: atrás = ralentí'],
+      ['#d6182b', 'CONDICIÓN, la palanca roja: el combustible; atrás = CORTE'],
+    ],
+    tresEstrellas: 'TRES ESTRELLAS: rápido, sin errores y sin llegar al ámbar.',
     niveles: [
       {
         id: 'limpio',
@@ -40,7 +49,46 @@ export const DESAFIOS = [
       },
     ],
   },
-  {id: 'reparacion', titulo: 'LA REPARACIÓN', bajada: 'El motor llega con un síntoma: encontrá la pieza y cambiala.', proximamente: true},
+  {
+    id: 'reparacion',
+    titulo: 'LA REPARACIÓN',
+    bajada: 'Montá en el motor las seis piezas del banco, cada una en su lugar.',
+    cuenta: ['AL BANCO DE PIEZAS', 'Está a tu derecha. El motor, a tamaño real, detrás de la mesa.'],
+    mandosTitulo: 'CON LAS MANOS',
+    mandos: {
+      pc: [
+        ['#5b6570', 'TOMAR: clic sobre la pieza, en el banco (a tu derecha)'],
+        ['#ff8a1a', 'MONTAR: clic sobre su lugar, en el motor'],
+        ['#082440', 'La vista va sola del banco al motor; también podés caminar'],
+      ],
+      vr: [
+        ['#5b6570', 'TOMAR: la mano sobre la pieza y el grip apretado'],
+        ['#ff8a1a', 'MONTAR: llevala a su lugar en el motor y soltá el grip'],
+        ['#082440', 'El banco está a tu derecha; el motor, detrás de la mesa'],
+      ],
+    },
+    tresEstrellas: 'TRES ESTRELLAS: rápido y sin equivocarte de pieza ni de lugar.',
+    niveles: [
+      {
+        id: 'ayuda',
+        titulo: 'CON AYUDA',
+        objetivo: 'Montá las seis piezas, una por una, en el orden que pide el marcador.',
+        sabe: ['El marcador dice qué pieza va: buscala en el banco.', 'Al acercarla al motor, su lugar se enciende y titila.', 'Pieza equivocada o lugar equivocado: es un error.'],
+      },
+      {
+        id: 'memoria',
+        titulo: 'DE MEMORIA',
+        objetivo: 'Lo mismo, pero el lugar ya no se enciende: hay que saber dónde va cada pieza.',
+        sabe: ['Si te equivocás de lugar, el correcto se enciende 3 segundos.', 'La pieza vuelve al banco: hay que ir a buscarla otra vez.', 'Cada error cuesta tiempo y estrellas.'],
+      },
+      {
+        id: 'funcion',
+        titulo: 'POR LO QUE HACE',
+        objetivo: 'El marcador ya no dice el nombre: dice lo que hace la pieza. Elegila y montala.',
+        sabe: ['Seis piezas, seis funciones.', 'Sin ayuda: ni el nombre ni el lugar.', 'Los nombres siguen en el riel del banco.'],
+      },
+    ],
+  },
   {id: 'armado', titulo: 'ARMAR EL MOTOR', bajada: 'Montalo en el orden en que lo recorre el aire.', proximamente: true},
   {id: 'alistar', titulo: 'ALISTAR EL AVIÓN', bajada: 'Encontrá lo que está mal antes de que salga.', proximamente: true},
 ];
@@ -150,8 +198,11 @@ export function crearArranque(nivelId, azar = Math.random, forzar = null) {
   }
 
   return {
+    tipo: 'arranque',
     nivel: nivelId,
     condiciones: c,
+    /** lo que dicen las instrucciones de esta corrida */
+    caja: {titulo: 'ESTE ARRANQUE', grande: c.dia === 'caluroso' ? 'DÍA CALUROSO' : 'DÍA TEMPLADO', chico: nivelId === 'limpio' ? 'Batería a pleno' : 'Batería: se ve al girar', rojo: c.dia === 'caluroso'},
     palancas,
     ideal,
     get estado() {
@@ -236,6 +287,105 @@ export function crearArranque(nivelId, azar = Math.random, forzar = null) {
   };
 }
 
+// ------------------------------------------------------------------ la reparación: las piezas del banco, a su lugar
+/** las seis piezas del banco (las claves de piezas.glb): su nombre y lo que hace cada una [AGREGADO · VERIFICAR] */
+export const PIEZAS_BANCO = {
+  ignitor: {nombre: 'IGNITOR', hace: 'DA LA CHISPA QUE ENCIENDE LA MEZCLA'},
+  inyector: {nombre: 'INYECTOR DE COMBUSTIBLE', hace: 'PULVERIZA EL COMBUSTIBLE EN LA CÁMARA'},
+  alabe: {nombre: 'ÁLABE DE TURBINA', hace: 'LOS GASES LO EMPUJAN Y HACE GIRAR AL COMPRESOR'},
+  malla: {nombre: 'MALLA DE ADMISIÓN', hace: 'FRENA LO QUE EL AIRE ARRASTRA HACIA EL MOTOR'},
+  detector: {nombre: 'DETECTOR DE VIRUTAS', hace: 'SU IMÁN JUNTA EL METAL QUE LLEVA EL ACEITE'},
+  termocupla: {nombre: 'TERMOCUPLA DE ITT', hace: 'MIDE LA TEMPERATURA ENTRE LAS TURBINAS'},
+};
+const LIMITE_REPARACION = 300; // segundos: pasado eso, se acabó el tiempo
+/**
+ * Una corrida de LA REPARACIÓN. nivelId: 'ayuda' | 'memoria' | 'funcion'; azar: () => 0..1; ideal: los segundos de una corrida
+ * bien hecha (depende de si se camina con las piezas, en el casco, o se señala con el mouse). El anfitrión (main.js) avisa:
+ *   - tomar(clave) cuando el alumno quiere agarrar una pieza del banco: false si no es la que pide el marcador (no se la lleva);
+ *   - soltar(clave, resultado) cuando la deja: 'acierto' (en su lugar), 'error' (en otro lugar del motor) o 'lejos';
+ *   - paso(dt) en cada cuadro: devuelve null, o el resultado cuando terminó.
+ * sinAyuda: en ese nivel el lugar de la pieza no se enciende al acercarla (sólo 3 s después de un error).
+ */
+export function crearReparacion(nivelId, azar = Math.random, {ideal = 60, piezas = Object.keys(PIEZAS_BANCO)} = {}) {
+  const orden = [...piezas];
+  for (let i = orden.length - 1; i > 0; i--) {
+    const j = Math.floor(azar() * (i + 1));
+    [orden[i], orden[j]] = [orden[j], orden[i]];
+  }
+  const e = {t: 0, i: 0, errores: 0, otras: 0, lugares: 0, aviso: null, bien: null, tiempos: [], fin: null};
+  const porFuncion = nivelId === 'funcion';
+  function terminar(tipo) {
+    const r = {tipo, tiempo: e.t, reaccion: null, estrellas: 0, titulo: '', detalle: [], marca: null, unidad: 's'};
+    if (tipo === 'reparado') {
+      const porTiempo = e.t <= ideal ? 3 : e.t <= ideal * 1.7 ? 2 : 1;
+      r.estrellas = Math.max(1, porTiempo - (e.errores >= 3 ? 2 : e.errores >= 1 ? 1 : 0));
+      r.titulo = r.estrellas === 3 ? 'MOTOR COMPLETO · IMPECABLE' : 'MOTOR COMPLETO';
+      r.marca = e.t;
+      r.detalle.push(`Tiempo: ${coma(e.t)} s (una bien hecha: unos ${coma(ideal, 0)} s)`);
+      r.detalle.push(e.errores ? `Errores: ${e.errores} (pieza equivocada: ${e.otras} · lugar equivocado: ${e.lugares})` : 'Sin errores: ni de pieza ni de lugar');
+      if (r.estrellas < 3) r.detalle.push(`Para las tres estrellas: ${coma(ideal, 0)} s o menos y sin errores`);
+    } else if (tipo === 'tiempo') {
+      r.titulo = 'SE ACABÓ EL TIEMPO';
+      r.detalle.push(`Quedaron ${orden.length - e.i} de ${orden.length} piezas sin montar`);
+    } else if (tipo === 'abandono') r.titulo = 'ABANDONADO';
+    e.fin = r;
+    return r;
+  }
+  return {
+    tipo: 'reparacion',
+    nivel: nivelId,
+    orden,
+    ideal,
+    sinAyuda: nivelId !== 'ayuda',
+    caja: {titulo: 'ESTA VEZ', grande: `${orden.length} PIEZAS`, chico: 'En otro orden cada vez', rojo: false},
+    get estado() {
+      return e;
+    },
+    /** la pieza que toca ahora (su clave), o null */
+    get actual() {
+      return e.fin ? null : orden[e.i] || null;
+    },
+    /** lo que pide el marcador: «2 DE 6 · IGNITOR», o lo que hace la pieza en el nivel 3 */
+    consigna() {
+      const k = orden[e.i];
+      return k ? `${e.i + 1} DE ${orden.length} · ${porFuncion ? PIEZAS_BANCO[k].hace : PIEZAS_BANCO[k].nombre}` : '';
+    },
+    tomar(clave) {
+      if (e.fin) return false;
+      if (clave === orden[e.i]) return true;
+      e.errores++;
+      e.otras++;
+      e.aviso = {t: e.t, texto: `ESA ES: ${PIEZAS_BANCO[clave] ? PIEZAS_BANCO[clave].nombre : clave}`};
+      return false;
+    },
+    soltar(clave, resultado) {
+      if (e.fin || clave !== orden[e.i]) return;
+      if (resultado === 'acierto') {
+        e.tiempos.push(e.t);
+        e.bien = {t: e.t, texto: `✓ ${PIEZAS_BANCO[clave].nombre}`};
+        e.i++;
+        if (e.i >= orden.length) terminar('reparado');
+      } else if (resultado === 'error') {
+        e.errores++;
+        e.lugares++;
+        e.aviso = {t: e.t, texto: 'AHÍ NO VA: MIRÁ DÓNDE SE ENCIENDE'};
+      }
+    },
+    paso(dt) {
+      if (e.fin) return e.fin;
+      e.t += dt;
+      return e.t > LIMITE_REPARACION ? terminar('tiempo') : null;
+    },
+    abandonar() {
+      return e.fin || terminar('abandono');
+    },
+    /** las seis piezas en el orden de esta corrida, para la placa (en el nivel 3, lo que hace cada una hasta que se la monta) */
+    pasos() {
+      return orden.map((k, j) => ({texto: j < e.i || !porFuncion ? PIEZAS_BANCO[k].nombre : PIEZAS_BANCO[k].hace, hecho: j < e.i}));
+    },
+  };
+}
+
 // ------------------------------------------------------------------ las marcas (en el aparato)
 const CLAVE = 'aurav_taller_desafios';
 export function leerDesafios(clave = CLAVE) {
@@ -282,7 +432,7 @@ export function anotarResultado(marcas, desId, nivelId, r) {
 export function textoMarcas(m) {
   if (!m || !m.intentos) return 'Sin jugar';
   const partes = [];
-  if (m.tiempo !== null && m.tiempo !== undefined) partes.push(`arranque ${coma(m.tiempo)} s`);
+  if (m.tiempo !== null && m.tiempo !== undefined) partes.push(`mejor tiempo ${coma(m.tiempo)} s`);
   if (m.respuesta !== null && m.respuesta !== undefined) partes.push(`respuesta ${coma(m.respuesta)} s`);
   if (!partes.length) partes.push('todavía sin estrellas');
   return `${partes.join(' · ')} · ${m.intentos} ${m.intentos === 1 ? 'intento' : 'intentos'}`;
@@ -300,19 +450,14 @@ const TINTA = '#16181b';
 const GRIS = '#7c8894';
 const LINEA = '#c9d0d6';
 const VERDE = '#2f9e5b';
-// los mandos del arranque, con el color con que se ven en la mesa
-const MANDOS = [
-  [VERDE, 'BOTÓN VERDE: el arrancador (otra vez: lo corta)'],
-  ['#5b6570', 'POTENCIA, la palanca gris: atrás = ralentí'],
-  [ROJO, 'CONDICIÓN, la palanca roja: el combustible; atrás = CORTE'],
-];
 
 /**
- * La placa de los desafíos. pintar(e): e.pantalla = 'lista' | 'instrucciones' | 'cuenta' | 'corriendo' | 'resultado', más lo de
- * cada cara (marcas; des, nivel, condiciones; cuenta; pasos; resultado, record, haySiguiente) y hover. El reloj de la corrida
- * no va acá sino en el marcador (el cartel de arriba del motor, paneles.js): mientras corre, esta placa se pinta sólo al cumplirse un paso.
- * Botones: 'des_n_<i>' (jugar el nivel i), 'des_salir', 'des_empezar', 'des_volver', 'des_abandonar', 'des_otra', 'des_sig',
- * 'des_lista'.
+ * La placa de los desafíos. pintar(e): e.pantalla = 'lista' (los desafíos) | 'niveles' (los de uno) | 'instrucciones' | 'cuenta' |
+ * 'corriendo' | 'resultado', más lo de cada cara (marcas; des, nivel, caja; cuenta; pasos; resultado, record, haySiguiente), enVR
+ * (los mandos se explican distinto en el casco) y hover. El reloj de la corrida no va acá sino en el marcador (el cartel de arriba
+ * del motor, paneles.js): mientras corre, esta placa se pinta sólo al cumplirse un paso.
+ * Botones: 'des_d_<i>' (abrir el desafío i), 'des_n_<i>' (jugar su nivel i), 'des_salir', 'des_lista', 'des_empezar', 'des_volver'
+ * (a los niveles), 'des_abandonar', 'des_otra', 'des_sig'.
  */
 export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
   const p = crearPanel({ancho, alto, px: 1024, nombre: 'panel-desafios'});
@@ -327,8 +472,8 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
     g.textBaseline = 'middle';
     g.fillText(t, x, y, max);
   };
-  const renglones = (t, tam, anchoMax) => {
-    g.font = `${tam}px Arial, Helvetica, sans-serif`;
+  const renglones = (t, tam, anchoMax, negrita = false) => {
+    g.font = `${negrita ? 'bold ' : ''}${tam}px Arial, Helvetica, sans-serif`;
     const out = [];
     let l = '';
     for (const pal of t.split(' ')) {
@@ -395,44 +540,60 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
 
   function lista(e) {
     cabecera('DESAFÍOS', `TAREAS CONTRA RELOJ · ${estrellasTotales(e.marcas)} DE ${estrellasPosibles()} ESTRELLAS`);
-    let y = 166;
-    for (const d of DESAFIOS) {
-      txt(d.titulo, M, y + 22, 40, d.proximamente ? GRIS : TINTA, {negrita: true});
-      if (d.proximamente) {
-        txt('PRÓXIMAMENTE', W - M, y + 22, 26, GRIS, {negrita: true, alinear: 'right'});
-        txt(d.bajada, M, y + 64, 27, GRIS, {max: W - 2 * M});
-        y += 108;
-        continue;
-      }
-      txt(d.bajada, M, y + 64, 28, GRIS, {max: W - 2 * M});
-      y += 96;
-      d.niveles.forEach((n, i) => {
-        const abierto = nivelAbierto(e.marcas, d, i);
-        const m = e.marcas[`${d.id}.${n.id}`] || {estrellas: 0, intentos: 0};
-        const id = `des_n_${i}`;
-        const h = 112;
-        if (abierto) p.botones.push({id, x: M, y, w: W - 2 * M, h});
-        cajon(M, y, W - 2 * M, h, 14, !abierto ? '#f1f3f5' : e.hover === id ? '#eef0f2' : '#ffffff', abierto ? (e.hover === id ? TINTA : LINEA) : LINEA);
-        g.beginPath();
-        g.arc(M + 56, y + h / 2, 32, 0, Math.PI * 2);
-        g.fillStyle = abierto ? ROJO : '#c3cad1';
-        g.fill();
-        txt(String(i + 1), M + 56, y + h / 2 + 2, 38, '#ffffff', {negrita: true, alinear: 'center'});
-        txt(n.titulo, M + 108, y + 38, 36, abierto ? TINTA : GRIS, {negrita: true, max: 470});
-        txt(abierto ? textoMarcas(m) : 'Se abre con una estrella en el anterior', M + 108, y + 80, 27, GRIS, {max: 620});
-        estrellas(W - M - 24, y + h / 2, 26, abierto ? m.estrellas : 0, 'right');
-        y += h + 14;
-      });
-      y += 18;
-    }
+    let y = 160;
+    DESAFIOS.forEach((d, di) => {
+      const h = 222;
+      const id = `des_d_${di}`;
+      const abierto = !d.proximamente;
+      if (abierto) p.botones.push({id, x: M, y, w: W - 2 * M, h});
+      cajon(M, y, W - 2 * M, h, 16, !abierto ? '#f1f3f5' : e.hover === id ? '#eef0f2' : '#ffffff', abierto && e.hover === id ? TINTA : LINEA);
+      g.fillStyle = abierto ? ROJO : '#c3cad1';
+      g.fillRect(M + 18, y + 26, 9, h - 52);
+      txt(d.titulo, M + 50, y + 54, 44, abierto ? TINTA : GRIS, {negrita: true, max: 540});
+      renglones(d.bajada, 29, W - 2 * M - 90)
+        .slice(0, 2)
+        .forEach((l, i) => txt(l, M + 50, y + 108 + i * 38, 29, abierto ? TINTA : GRIS));
+      if (abierto) {
+        const n = d.niveles.reduce((suma, nv) => suma + ((e.marcas[`${d.id}.${nv.id}`] || {}).estrellas || 0), 0);
+        estrella(W - M - 190, y + 52, 24, true);
+        txt(`${n} DE ${d.niveles.length * 3}`, W - M - 30, y + 54, 34, TINTA, {negrita: true, alinear: 'right'});
+        txt('JUGAR  ›', W - M - 30, y + h - 36, 30, ROJO, {negrita: true, alinear: 'right'});
+      } else txt('PRÓXIMAMENTE', W - M - 30, y + 54, 26, GRIS, {negrita: true, alinear: 'right'});
+      y += h + 16;
+    });
     boton('des_salir', M, H - PIE - 104, W - 2 * M, 80, 'VOLVER A LAS ESTACIONES', {hover: e.hover, tam: 32});
+  }
+
+  function niveles(e) {
+    const d = e.des;
+    cabecera(d.titulo, d.bajada.toUpperCase());
+    let y = 172;
+    d.niveles.forEach((n, i) => {
+      const abierto = nivelAbierto(e.marcas, d, i);
+      const m = e.marcas[`${d.id}.${n.id}`] || {estrellas: 0, intentos: 0};
+      const id = `des_n_${i}`;
+      const h = 176;
+      if (abierto) p.botones.push({id, x: M, y, w: W - 2 * M, h});
+      cajon(M, y, W - 2 * M, h, 16, !abierto ? '#f1f3f5' : e.hover === id ? '#eef0f2' : '#ffffff', abierto && e.hover === id ? TINTA : LINEA);
+      g.beginPath();
+      g.arc(M + 66, y + h / 2, 40, 0, Math.PI * 2);
+      g.fillStyle = abierto ? ROJO : '#c3cad1';
+      g.fill();
+      txt(String(i + 1), M + 66, y + h / 2 + 3, 46, '#ffffff', {negrita: true, alinear: 'center'});
+      txt(n.titulo, M + 130, y + 56, 42, abierto ? TINTA : GRIS, {negrita: true, max: 520});
+      estrellas(W - M - 28, y + 56, 28, abierto ? m.estrellas : 0, 'right');
+      txt(abierto ? textoMarcas(m) : 'Se abre con una estrella en el anterior', M + 130, y + 122, 30, GRIS, {max: W - 2 * M - 160});
+      y += h + 18;
+    });
+    txt(d.tresEstrellas || '', M, y + 26, 27, GRIS, {max: W - 2 * M});
+    boton('des_lista', M, H - PIE - 104, W - 2 * M, 80, 'TODOS LOS DESAFÍOS', {hover: e.hover, tam: 32});
   }
 
   function instrucciones(e) {
     const n = e.des.niveles[e.nivel];
     cabecera(`${e.des.titulo} · NIVEL ${e.nivel + 1}`, n.titulo);
     let y = 176;
-    for (const l of renglones(n.objetivo, 36, W - 2 * M)) {
+    for (const l of renglones(n.objetivo, 36, W - 2 * M, true)) {
       txt(l, M, y, 36, TINTA, {negrita: true});
       y += 46;
     }
@@ -440,6 +601,7 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
     g.fillStyle = ROJO;
     g.fillRect(M, y - 6, 70, 7);
     txt('LO QUE HAY QUE SABER', M, y + 32, 30, TINTA, {negrita: true});
+    txt('[AGREGADO · VERIFICAR]', W - M, y + 32, 24, GRIS, {negrita: true, alinear: 'right'});
     y += 78;
     for (const s of n.sabe) {
       const ls = renglones(s, 30, W - 2 * M - 44);
@@ -454,35 +616,37 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
       y += 12;
     }
     y += 10;
-    const c = e.condiciones;
-    cajon(M, y, W - 2 * M, 128, 14, '#f1f3f5', null);
-    txt('ESTE ARRANQUE', M + 24, y + 34, 26, GRIS, {negrita: true});
-    txt(c.dia === 'caluroso' ? 'DÍA CALUROSO' : 'DÍA TEMPLADO', M + 24, y + 84, 36, c.dia === 'caluroso' ? ROJO : TINTA, {negrita: true});
-    txt(n.id === 'limpio' ? 'Batería a pleno' : 'Batería: se ve al girar', W - M - 24, y + 86, 28, TINTA, {alinear: 'right', max: 470});
-    y += 156;
+    const c = e.caja;
+    if (c) {
+      cajon(M, y, W - 2 * M, 128, 14, '#f1f3f5', null);
+      txt(c.titulo, M + 24, y + 34, 26, GRIS, {negrita: true});
+      txt(c.grande, M + 24, y + 84, 36, c.rojo ? ROJO : TINTA, {negrita: true});
+      txt(c.chico, W - M - 24, y + 86, 28, TINTA, {alinear: 'right', max: 470});
+      y += 156;
+    }
+    const mandos = Array.isArray(e.des.mandos) ? e.des.mandos : e.des.mandos[e.enVR ? 'vr' : 'pc'];
     g.fillStyle = ROJO;
     g.fillRect(M, y - 6, 70, 7);
     txt('LOS MANDOS', M, y + 32, 30, TINTA, {negrita: true});
-    txt('LLEGAN DESORDENADOS', W - M, y + 32, 26, GRIS, {negrita: true, alinear: 'right'});
+    txt(e.des.mandosTitulo || '', W - M, y + 32, 26, GRIS, {negrita: true, alinear: 'right'});
     y += 78;
-    for (const [color, t] of MANDOS) {
+    for (const [color, t] of mandos) {
       cajon(M + 2, y - 16, 32, 32, 7, color, null);
       txt(t, M + 50, y + 1, 28, TINTA, {max: W - 2 * M - 52});
       y += 46;
     }
-    txt('TRES ESTRELLAS: rápido, sin errores y sin llegar al ámbar.', M, y + 12, 27, GRIS, {max: W - 2 * M});
+    txt(e.des.tresEstrellas || '', M, y + 12, 27, GRIS, {max: W - 2 * M});
     boton('des_empezar', M, H - PIE - 214, W - 2 * M, 104, 'EMPEZAR', {estilo: 'rojo', hover: e.hover, tam: 48});
-    boton('des_volver', M, H - PIE - 96, W - 2 * M, 76, 'VOLVER A LA LISTA', {hover: e.hover, tam: 30});
+    boton('des_volver', M, H - PIE - 96, W - 2 * M, 76, 'VOLVER A LOS NIVELES', {hover: e.hover, tam: 30});
   }
 
   function cuenta(e) {
     const n = e.des.niveles[e.nivel];
     cabecera(`${e.des.titulo} · NIVEL ${e.nivel + 1}`, n.titulo);
     txt(e.cuenta > 0 ? String(e.cuenta) : '¡YA!', W / 2, 520, 340, ROJO, {negrita: true, alinear: 'center'});
-    txt('MANOS A LAS PALANCAS', W / 2, 800, 44, TINTA, {negrita: true, alinear: 'center'});
-    txt('El motor está parado y las palancas, desordenadas.', W / 2, 860, 30, GRIS, {alinear: 'center', max: W - 2 * M});
-    const caluroso = e.condiciones && e.condiciones.dia === 'caluroso';
-    txt(caluroso ? 'DÍA CALUROSO' : 'DÍA TEMPLADO', W / 2, 960, 40, caluroso ? ROJO : TINTA, {negrita: true, alinear: 'center'});
+    txt(e.des.cuenta[0], W / 2, 800, 44, TINTA, {negrita: true, alinear: 'center'});
+    txt(e.des.cuenta[1], W / 2, 860, 30, GRIS, {alinear: 'center', max: W - 2 * M});
+    if (e.caja) txt(e.caja.grande, W / 2, 960, 40, e.caja.rojo ? ROJO : TINTA, {negrita: true, alinear: 'center'});
   }
 
   function corriendo(e) {
@@ -493,16 +657,17 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
     txt('LA TAREA', M, 200, 30, TINTA, {negrita: true});
     txt('EL RELOJ, ARRIBA DEL MOTOR', W - M, 200, 26, GRIS, {negrita: true, alinear: 'right'});
     let y = 236;
+    const paso = e.pasos.length > 5 ? 94 : 106; // seis renglones: un poco más apretados
     e.pasos.forEach((ps, i) => {
       const sigue = !ps.hecho && e.pasos.slice(0, i).every((q) => q.hecho);
-      cajon(M, y, W - 2 * M, 96, 14, ps.hecho ? '#e8f5ed' : sigue ? '#fff7d6' : '#f6f7f8', sigue ? '#e3b81f' : null);
+      cajon(M, y, W - 2 * M, paso - 10, 14, ps.hecho ? '#e8f5ed' : sigue ? '#fff7d6' : '#f6f7f8', sigue ? '#e3b81f' : null);
       g.beginPath();
-      g.arc(M + 50, y + 48, 28, 0, Math.PI * 2);
+      g.arc(M + 50, y + (paso - 10) / 2, 28, 0, Math.PI * 2);
       g.fillStyle = ps.hecho ? VERDE : sigue ? '#e3b81f' : '#c3cad1';
       g.fill();
-      txt(ps.hecho ? '✓' : String(i + 1), M + 50, y + 50, 34, '#ffffff', {negrita: true, alinear: 'center'});
-      txt(ps.texto, M + 100, y + 50, 34, ps.hecho ? '#1f6b3e' : TINTA, {negrita: true, max: W - 2 * M - 120});
-      y += 106;
+      txt(ps.hecho ? '✓' : String(i + 1), M + 50, y + (paso - 10) / 2 + 2, 34, '#ffffff', {negrita: true, alinear: 'center'});
+      txt(ps.texto, M + 100, y + (paso - 10) / 2 + 2, 34, ps.hecho ? '#1f6b3e' : TINTA, {negrita: true, max: W - 2 * M - 120});
+      y += paso;
     });
     y += 24;
     g.fillStyle = ROJO;
@@ -549,7 +714,7 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
     txt(`TU MARCA: ${textoMarcas(e.marcas[`${e.des.id}.${n.id}`])}`, W / 2, yb - 34, 28, GRIS, {negrita: true, alinear: 'center', max: W - 2 * M});
     boton('des_otra', M, yb, W - 2 * M, 100, 'OTRA VEZ', {estilo: 'rojo', hover: e.hover, tam: 44});
     if (e.haySiguiente) boton('des_sig', M, yb + 112, W - 2 * M, 84, 'NIVEL SIGUIENTE', {estilo: 'azul', hover: e.hover, tam: 34});
-    boton('des_lista', M, yb + (e.haySiguiente ? 208 : 112), W - 2 * M, 76, 'LISTA DE DESAFÍOS', {hover: e.hover, tam: 30});
+    boton('des_volver', M, yb + (e.haySiguiente ? 208 : 112), W - 2 * M, 76, 'VOLVER A LOS NIVELES', {hover: e.hover, tam: 30});
   }
 
   return {
@@ -558,12 +723,24 @@ export function crearPanelDesafios({leyenda, ancho = 0.68, alto = 0.97} = {}) {
     alto,
     pintar(e) {
       const hv = e.hover && e.hover.startsWith('des_') ? e.hover : '';
-      const f = JSON.stringify([e.pantalla, hv, e.nivel, e.cuenta, e.pantalla === 'corriendo' ? e.pasos.map((x) => x.hecho) : 0, e.pantalla === 'lista' ? e.marcas : 0, e.pantalla === 'instrucciones' || e.pantalla === 'cuenta' ? e.condiciones : 0, e.pantalla === 'resultado' ? [e.resultado.tipo, e.resultado.estrellas, e.record, Math.round(e.resultado.tiempo * 100)] : 0]);
+      const f = JSON.stringify([
+        e.pantalla,
+        hv,
+        e.des.id,
+        e.nivel,
+        e.cuenta,
+        !!e.enVR,
+        e.pantalla === 'corriendo' ? e.pasos.map((x) => [x.texto, x.hecho]) : 0,
+        e.pantalla === 'lista' || e.pantalla === 'niveles' ? e.marcas : 0,
+        e.pantalla === 'instrucciones' || e.pantalla === 'cuenta' ? e.caja : 0,
+        e.pantalla === 'resultado' ? [e.resultado.tipo, e.resultado.estrellas, e.record, Math.round(e.resultado.tiempo * 100)] : 0,
+      ]);
       if (f === firma) return;
       firma = f;
       p.botones.length = 0;
       const ee = {...e, hover: hv};
       if (e.pantalla === 'lista') lista(ee);
+      else if (e.pantalla === 'niveles') niveles(ee);
       else if (e.pantalla === 'instrucciones') instrucciones(ee);
       else if (e.pantalla === 'cuenta') cuenta(ee);
       else if (e.pantalla === 'corriendo') corriendo(ee);
