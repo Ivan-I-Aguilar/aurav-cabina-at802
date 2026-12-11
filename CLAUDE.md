@@ -15,6 +15,12 @@ el taller de motores entero (`taller.html`, T1 a T17), con el botón «Taller de
 `juegos/` (el AT-802 de los otros juegos) y los documentos. El modo mecánico del taller sólo se abre en local (hasta la validación de
 AAXOD). **En el Quest no se probó NADA** (ni la cabina nueva, ni los niveles, ni el taller): es lo primero que tiene que mirar Iván.
 
+**Publicado el 10/12 (cabina v=20261125a, taller v=20261130b, push 4e42019, con el ok de Iván: «Sí, publicá»):** subieron los nueve
+commits locales del 25/11 al 30/11: los tres DESAFÍOS del taller (el arranque a mano, la reparación y armar el motor; `PLAN_TALLER.md`
+§18), los dos arreglos del taller del 30/11 (los puntos numerados y la oficina del fondo) y, de la cabina, la hélice que gira con el
+motor y las perillas del cuadrante. **En el Quest no se probó NADA**: lo primero que tiene que mirar Iván ahora son los desafíos
+(`taller/PROBAR_EN_EL_QUEST.md` §3).
+
 ## Cómo trabajar con Iván
 - Castellano rioplatense, «vos». Respuestas **breves**. Una cosa por vez.
 - Preguntas de a **una**, con opciones numeradas y siempre una opción abierta.
@@ -44,7 +50,20 @@ git -c credential.https://github.com.username=Ivan-I-Aguilar push origin main
 GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no cambió», casi siempre es caché.
 
 ## Estado (22/11)
-- **Local, SIN publicar (30/11, taller v=20261130b, commits `1213a3b`, `509cb55` y `6d21e5a`): los DESAFÍOS del taller.** Iván, al usarlo:
+- **Publicado el 10/12 (con el ok de Iván: «Sí, publicá»):** Pages sirve la cabina v=20261125a y el taller v=20261130b (push
+  `4e42019`: los 9 commits del 25/11 al 30/11). Verificado el 11/12 en la página publicada, con el navegador de PC: `taller.html`
+  (v20261130b) carga sin errores ni archivos faltantes; con clics de verdad, el atril → DESAFÍOS → la lista (tres jugables y el
+  cuarto como PRÓXIMAMENTE) → EL ARRANQUE → nivel 1 → EMPEZAR y un arranque a mano entero hasta el resultado; ahí mismo pasan
+  `probarDesafios()` (24), `probarMandos()` (31) y `probarPiloto()` (15); con `?mecanico=1` el modo mecánico sigue apagado. La raíz
+  (v20261125a) y `?nivel=2` cargan sin errores ni archivos faltantes, con las tres palancas del cuadrante en escala 0,62 y el gancho
+  `__helice`. No se recorrieron con clics en Pages la reparación ni armar el motor (sí en local, el 30/11), ni `?nivel=1` y
+  `?nivel=3`. La sesión no estaba abierta en ninguna ventana: se usó el método de los cuadros por temporizador (ver «Probar sin
+  casco»), que para el taller es igual: navegar a `version.txt`, traer `taller.html` con `fetch`, cambiar `requestAnimationFrame`
+  por un `setTimeout` y recién ahí `document.write`.
+  Lo que abajo dice «Local, SIN publicar» con fecha del 25/11 al 30/11 era cierto ese día: todo eso subió el 10/12. **En el Quest
+  no se probó NADA.** El desafío 4 (alistar el avión) NO subió: quedó a medio hacer y fuera del repo, en
+  `Documents/aurav-cabina/taller_fuente/desafio4_wip/` (el parche sobre `4e42019`, `olvidos.js` y un LEEME con lo que falta).
+- **(Publicado el 10/12) 30/11, taller v=20261130b, commits `1213a3b`, `509cb55` y `6d21e5a`: los DESAFÍOS del taller.** Iván, al usarlo:
   «le falta un motivo para seguir jugando; no es una exposición, es una inmersión y se aprende haciendo, con desafíos, con
   resolución de tareas y tiempos de respuesta». Un desafío = una tarea con las manos + reloj + de una a tres estrellas + algo al
   azar + una marca que mejorar; tres niveles, que se abren con estrellas. DESAFÍOS es ahora el botón principal del atril (el
@@ -57,11 +76,13 @@ GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no ca
   **una pieza del banco se deja SEÑALANDO su lugar con el mouse** (antes había que caminar hasta meterse en el motor). Sin
   diagnóstico por síntoma (es mantenimiento: espera validación). Reglas y cifras de juego, [AGREGADO · VERIFICAR]. Detalle en
   `PLAN_TALLER.md` §18; lámina `Documents/aurav-cabina/capturas_taller/taller_30_11_desafios.jpg`. Falta el desafío 4 (alistar
-  el avión: necesita la lista real de la empresa; en la placa figura como PRÓXIMAMENTE). **En el Quest no se probó nada: los tiempos de las
+  el avión; en la placa figura como PRÓXIMAMENTE): la recorrida previa al vuelo necesita la lista real de la empresa; el 30/11 se
+  empezó una versión que no la necesita (encontrar lo que quedó olvidado alrededor del avión: un balde, una caja de herramientas, una
+  llave sobre una rueda, un termo sobre el estabilizador…) y quedó a medio hacer, FUERA del repo, en `Documents/aurav-cabina/taller_fuente/desafio4_wip/`. **En el Quest no se probó nada: los tiempos de las
   estrellas hay que ajustarlos con Iván jugando.** **Lección: no correr todas las pruebas del taller en una sola llamada de la
   consola del panel** (pasados unos 30 s la herramienta corta la ejecución por la mitad y el estado de la prueba queda guardado
   como avance del alumno; si pasa: `localStorage.removeItem('aurav_taller_curso')`).
-- **Local, SIN publicar (30/11, taller v=20261130a, commit `843f7cc`): dos errores del taller que encontró Iván al usarlo.**
+- **(Publicado el 10/12) 30/11, taller v=20261130a, commit `843f7cc`: dos errores del taller que encontró Iván al usarlo.**
   (1) «Los puntos con números alrededor del avión no funcionan»: el rayo con que se señalan usaba el alcance de los paneles
   (6 m en el casco, 20 en la PC) y casi todos los discos quedan más lejos. Ahora las marcas tienen alcance propio (80 m) y
   tolerancia (`marcaApuntada` en `taller/familiarizacion.js`), la señalada se agranda y en el casco el rayo se estira hasta
@@ -72,7 +93,7 @@ GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no ca
   la página). No había ninguna prueba que tocara una marca con el rayo: se sumaron (recorrido 133, mandos 31). **Lección: lo
   que se señala de lejos necesita su propio alcance, tolerancia y una señal de que responde; y el choque se mide donde está
   la cabeza.** En el Quest no se probó nada.
-- **Local, SIN publicar (25/11, v=20261125a): la hélice gira con el motor.** Salió al armar el video de Instagram (no giraba
+- **(Publicado el 10/12) 25/11, v=20261125a: la hélice gira con el motor.** Salió al armar el video de Instagram (no giraba
   nunca: quedaba una pala quieta delante del parabrisas). Iván eligió cómo se ve («disco tenue») y dio el ok a las vistas el 26/11
   («Queda así»; lámina `Documents/aurav-cabina/capturas_cabina/helice_25_11.jpg`). `armarHelice` en `cabina_nueva.js`: giran las palas, sus bandas
   rojas y las raíces de las palas (684 triángulos que venían pegados a la chapa mat02; el cono y su plato no: son de revolución) sobre
@@ -84,7 +105,7 @@ GLB que cambie: el Quest cachea agresivamente. Si Iván dice «no cargó / no ca
   marcha. Probado en PC con el juego corriendo: parada, arranque, ralentí, vuelo, bandera en vuelo, fuego (el humo del capó sigue
   tapando las palas: por eso llevan `renderOrder` −1) y pausa. No modela el paso (en bandera las palas quedan como están) y **en el
   Quest no se probó**. Gancho: `__helice`. En `main.js`, de la hélice, sólo cambian el import y la llamada a `actualizar`.
-- **Cuadrante (25/11, local, SIN publicar): las perillas ya no se hunden en la consola con las palancas adelante.** El modelo lo arregló
+- **Cuadrante (25/11; publicado el 10/12): las perillas ya no se hunden en la consola con las palancas adelante.** El modelo lo arregló
   la sesión del taller (commit de6b850: `levCOND`, `levHEL` y `levPOT` llevan `userData.escala` = 0,62 en `blender/cab_consola.glb`;
   se ve girar el 62 % del recorrido lógico, que sigue en −0,9 … 0,15). Lo que faltaba en `main.js` quedó hecho junto con la
   hélice: `pon` (en `reiniciarAvion`) aplica la palanca con `controles._aplicarPalanca(p)` —antes ponía el giro entero y al

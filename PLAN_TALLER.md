@@ -1370,7 +1370,7 @@ tercera es de fondo y queda abierta.
 - **«El juego no me vuela la cabeza» / «no me termina de convencer».** No es un error: es el aspecto y la sensación. Queda
   para conversarlo con él antes de escribir un plan (qué le falta: cómo se ve, cómo se siente, qué pasa).
 
-## 18. Los DESAFÍOS: se aprende haciendo (pedido de Iván del 30/11; v=20261130b, commits `1213a3b`, `509cb55` y `6d21e5a`, sin publicar)
+## 18. Los DESAFÍOS: se aprende haciendo (pedido de Iván del 30/11; v=20261130b, commits `1213a3b`, `509cb55` y `6d21e5a`; publicado el 10/12)
 Iván, después de usar el taller publicado (30/11): **«le falta un motivo para seguir jugando; no es una exposición, es una
 inmersión y se aprende haciendo, con desafíos, con resolución de tareas y tiempos de respuesta. No hay más desafíos que mover
 unas palancas»**. Se le propusieron cuatro desafíos y contestó: «ve trabajando uno a uno, armate un plan de 3 hs de trabajo y
@@ -1391,7 +1391,8 @@ del atril pasa a ser DESAFÍOS y el del curso queda al lado.
 | 4 | Desafío 2, LA REPARACIÓN: las piezas del banco, a su lugar | hecho · commit `509cb55`, 21:55 |
 | 5 | Documentos, lámina (`capturas_taller/taller_30_11_desafios.jpg`) | hecho · commit `756b72c` |
 | 6 | Desafío 3, ARMAR EL MOTOR: encenderlo sección por sección | hecho · commit `6d21e5a`, 22:10 |
-| 7 | Desafío 4, ALISTAR EL AVIÓN | no se hizo: ver «Lo que sigue» |
+| 7 | Desafío 4, ALISTAR EL AVIÓN | empezado y sin terminar (fuera del repo): ver «Lo que sigue» |
+| 8 | Publicación (10/12, con el ok de Iván: «Sí, publicá») | hecho · push `4e42019`, verificado en Pages el 11/12 con el navegador de PC |
 
 **Desafío 1 · EL ARRANQUE** («arrancá la turbina a mano, sin pasarte de temperatura»). El motor llega parado y las palancas,
 desordenadas. Cuenta de 3 s y corre el reloj. El alumno deja la POTENCIA atrás y la CONDICIÓN en corte, engancha el arrancador
@@ -1470,9 +1471,16 @@ el casco (75 s) son un cálculo (caminar con cada pieza a 1,5 m/s), no una medid
 Las funciones de las seis piezas salen de conocimiento general. Todo espera a quien valide los contenidos (§16.5).
 
 **Lo que sigue.**
-- Desafío 4, ALISTAR EL AVIÓN («encontrá lo que está mal antes de que salga»). Es una recorrida previa al vuelo alrededor del
-  AT-802: para hacerlo hace falta la lista real de la empresa (qué se mira y qué puede estar mal). Queda en la placa como
-  PRÓXIMAMENTE hasta tenerla.
+- Desafío 4, ALISTAR EL AVIÓN. La idea original («encontrá lo que está mal antes de que salga») es una recorrida previa al
+  vuelo: para hacerla hace falta la lista real de la empresa. El 30/11 se empezó una versión que no la necesita: **encontrar lo
+  que quedó olvidado** en el avión y a su alrededor (un balde bajo el motor, una caja de herramientas, un bidón, un banquito, una
+  manguera, una cinta roja colgando del ala, una llave sobre una rueda, una linterna y un termo sobre el estabilizador, un trapo),
+  en otro lugar cada vez; se salta junto al AT-802, el marcador va arriba del avión y al terminar se vuelve solo a la placa. Tres
+  niveles: con lista, sin lista y «el avión sale» (dos minutos). **Quedó a medio hacer y NO está en el repo**: en
+  `Documents/aurav-cabina/taller_fuente/desafio4_wip/` están el parche sobre `4e42019`, `olvidos.js` (los objetos y dónde apoyan, medidos con rayos contra
+  el modelo) y un LEEME con lo que falta (volver a correr las pruebas con el catálogo nuevo —los conos y las calzas se sacaron
+  porque ya existen como utilería del puesto—, el salto al avión cuando ya hay otro salto en curso, mirar cada objeto con ojo
+  crítico y recorrerlo con clics de verdad). En la placa sigue como PRÓXIMAMENTE.
 - Ajustar con Iván los tiempos de las tres estrellas (sobre todo en el casco) y lo que le falte de sensación.
 - Ideas para darle más juego: una tabla de marcas a la vista en el hangar, un aro que señale el mando que sigue en el nivel 1,
   armar el motor de verdad (las secciones sueltas en el piso), el diagnóstico por síntoma cuando haya quien lo valide, y que el
